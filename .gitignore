@@ -2,6 +2,10 @@
 NOW.json
 NOW.md
 
+# Brief giao việc cho agent — bản ghi lý do dẫn tới thay đổi; khi thay đổi đã vào
+# repo thì lý do thuộc về commit message, giữ cả hai là hai bản sao của một quyết định
+briefs/
+
 # Launcher trỏ bằng đường dẫn TUYỆT ĐỐI của máy này, máy khác mở không ra
 *.webloc
 

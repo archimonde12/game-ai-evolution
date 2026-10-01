@@ -177,7 +177,10 @@ Object.assign(I18N.EN, {
   'Click 1 điểm: gây {unit} sát thương lên mọi quân và {build} lên nhà cửa trong bán kính {r} ô (không phân biệt phe). MẠNH DẦN THEO THỜI GIAN — hiện ×{pow}, đỉnh ×{peak} ở tick {peakTick}.':
     'Click a point: {unit} damage to every unit and {build} to buildings within {r} cells (friend and foe alike). GROWS WITH TIME — currently ×{pow}, peaking at ×{peak} on tick {peakTick}.',
   'Sét của Chúa Tể': 'The Overlord’s bolt',
-  '⚡ Chúa Tể giáng sét (×{pow})': '⚡ The Overlord calls down lightning (×{pow})',
+  '⚡ Chúa Tể giáng sét: {dead} mạng, {razed} công trình đổ':
+    '⚡ The Overlord calls down lightning: killed {dead}, razed {razed}',
+  '⚡ Sét đánh vào tường thành: {hit} ô trúng, {down} ô thủng · {dead} mạng · {razed} công trình đổ':
+    '⚡ Lightning strikes the walls: {hit} sections hit, {down} breached · killed {dead} · razed {razed}',
   'Click 1 điểm: mọi bụi quả và ô ruộng CÒN SỐNG trong bán kính {r} ô đầy lại tức thì. Ô đã bị hái CẠN thì đã biến mất khỏi bản đồ — mưa không gọi lại được, nên đây là quyền năng phải bấm TRƯỚC khi ruộng quả tàn. Bán kính mạnh dần theo thời gian (hiện ×{pow}).':
     'Click a point: every berry bush and farm cell STILL ALIVE within {r} cells refills instantly. A cell harvested DRY has already vanished from the map — rain cannot call it back, so this is a power you press BEFORE the fields run out. The radius grows with time (currently ×{pow}).',
   '🌧 Mưa lành hồi sinh {n} ô lương thực (+{gain} lương)':
@@ -187,7 +190,8 @@ Object.assign(I18N.EN, {
   '🌲 Chúa Tể gieo {n} gốc cây': '🌲 The Overlord sows {n} trees',
   'Click 1 quân/nhà: bộ lạc đó nhận +{food} lương, +{wood} gỗ, +{stone} đá, +{gold} vàng. Mạnh dần theo thời gian (hiện ×{pow}) — một cái kho cuối kỷ nguyên lớn gấp hàng chục lần cái kho đầu kỷ nguyên, nên một món quà đứng yên là một món quà tan biến.':
     'Click a unit or building: that tribe receives +{food} food, +{wood} wood, +{stone} stone, +{gold} gold. Grows with time (currently ×{pow}) — a late-era treasury is dozens of times the size of an early one, so a gift that stands still is a gift that evaporates.',
-  '✨ {tribe} nhận thiên ân (×{pow})': '✨ {tribe} receives divine favour (×{pow})',
+  '✨ {tribe} nhận thiên ân: +{food} lương, +{wood} gỗ, +{stone} đá, +{gold} vàng':
+    '✨ {tribe} receives divine favour: +{food} food, +{wood} wood, +{stone} stone, +{gold} gold',
   'Click 1 quân/nhà: mọi quân của bộ lạc đó mất {now}% máu tối đa. Nặng dần theo thời gian ({lo}% đầu kỷ nguyên → {hi}% ở tick {peakTick}).':
     'Click a unit or building: every unit of that tribe loses {now}% of its maximum health. Grows harsher with time ({lo}% early era → {hi}% by tick {peakTick}).',
   '☠ Dịch bệnh càn quét {tribe} ({n} người, −{pct}% máu)':
@@ -264,6 +268,18 @@ Object.assign(I18N.EN, {
   'chưa tới {age}': 'not yet in the {age}',
   'chưa hạ đủ kinh đô địch ({have}/{need})': 'not enough enemy capitals razed ({have}/{need})',
   '{tribe} đang giữ Kỳ quan — phải phá đã': '{tribe} holds a Wonder — it must be destroyed first',
+  // wonderBlock trên giao diện: dòng "Đường tới Kỳ quan" ở đầu cột + title ô tên
+  'Đường tới Kỳ quan': 'Road to a Wonder',
+  'dẫn đầu': 'leader',
+  'Chưa được khởi công Kỳ quan: {why}': 'Not cleared to build a Wonder: {why}',
+  'luật chơi đã cho phép — chưa đặt móng': 'the rules allow it — no foundation laid yet',
+  'đang dựng Kỳ quan — {pct}%': 'raising its Wonder — {pct}%',
+  'Kỳ quan đã khánh thành — còn {left} tick là thắng': 'Wonder complete — {left} ticks from victory',
+  'Kỳ quan đứng vững — đã thắng kỷ nguyên': 'The Wonder stood — the era is won',
+  // Chữ giữ chỗ: tĩnh trong civilization.html (data-i18n) và ở 20 tick đầu mỗi kỷ nguyên
+  'chờ bảng điểm đầu tiên của kỷ nguyên': 'awaiting the era’s first standings',
+  'Bộ lạc đứng đầu bảng điểm (kẻ thắng nếu kỷ nguyên hết giờ) và điều luật đang chặn nó khởi công Kỳ quan. Lý do của từng bộ lạc: rê chuột lên tên bộ lạc ở tờ Bộ lạc (phím 2).':
+    'The tribe at the top of the scoreboard (the winner if the era runs out of time) and the rule stopping it from breaking ground on a Wonder. For any tribe’s reason, hover its name on the Tribes tab (key 2).',
   'chưa đủ tháp canh ({have}/{need})': 'not enough watchtowers ({have}/{need})',
 
   // --- Bảng bộ gen ---

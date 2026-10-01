@@ -171,18 +171,34 @@ cũ thì phải nạp cứng **một lần** (`Cmd+Shift+R`) để đuổi nó �
 
 ## Đo
 
-Mọi tuyên bố về hành vi trong dự án này phải đo được, mà `requestAnimationFrame` thì không chạy
-khi thẻ trình duyệt bị ẩn — nên `running = true` một mình không làm mô phỏng nhúc nhích.
-`.claude/measure-headless.js` giải quyết đúng chỗ đó: dán cả tệp vào console, rồi
+Mọi tuyên bố về hành vi trong dự án này phải đo được. Từ Phase 3.45, phép đo dài chạy bằng
+Chrome headless điều khiển qua Chrome DevTools Protocol (CDP), không cần Browser pane và không
+cần `npm install`: Node 24 có sẵn WebSocket, nên toàn bộ công cụ nằm gọn trong `.claude/`.
 
-```js
-__measure.start('conquest', 8);   // chạy 8 kỷ nguyên nối tiếp, tự sang kỷ nguyên mới
-__measure.report();               // hỏi lúc nào cũng được, kể cả khi đang chạy
+| Tệp | Việc |
+|---|---|
+| `.claude/smoke.js` | Lưới an toàn. Kiểm tĩnh thứ tự 31 thẻ script theo đúng luật ở `CLAUDE.md`, rồi mở `civilization.html` bằng `file://` như người chơi bấm đúp, chạy 5.000 tick và vẽ một khung hình. Thoát mã 1 khi có lỗi. `--self-test` cấy bốn lỗi vào bản sao và chứng minh lỗi nào bị lớp nào bắt |
+| `.claude/headless-run.js` | Bộ điều phối nhiều Chrome song song. Mỗi job một trang mới, `Math.random` thay bằng mulberry32 có hạt giống trước mọi thẻ script, nên cùng hạt giống thì cùng ván tới từng byte (`--determinism` kiểm điều này). Ghi dấu vân `codeHash` của mã đã đo, `--expect-hash` từ chối chạy trên mã khác |
+| `.claude/drive.js` | Bộ lái trong trang (`__drive.init/step/report`) và sổ đăng ký `window.__probes`. Dán được cả vào console |
+| `.claude/probe-selection.js`, `.claude/analyze-selection.js` | Bộ đo và bộ phân tích của Phase 3.45: gen theo kỷ nguyên, phả hệ, cửa chặn Kỳ quan, sổ sát thương kinh đô; null thả gen theo phả hệ quan sát |
+| `.claude/measure-headless.js` | Công cụ console cũ, giữ lại để tái hiện số của Phase 3.44 |
+
+```bash
+node .claude/smoke.js
 ```
 
-Nó tự gọi `simulationTick()` theo từng khúc 4.000 tick nối nhau, và mỗi 100 tick lấy một mẫu
-bằng chính `wonderBlock()` của game chứ không dựng lại điều kiện lần thứ hai. Tốc độ đo được:
-0,47 ms/tick đầu kỷ nguyên, 3,05 ms/tick lúc đã có 735 đơn vị — tám kỷ nguyên tốn chừng 10 phút.
+```bash
+node .claude/headless-run.js --jobs jobs.json --out ketqua --concurrency 6
+```
+
+Ba bẫy đã trả giá khi đo. Thứ nhất, chuỗi `setTimeout` trong một thẻ bị ẩn bị trình duyệt
+đóng băng mà không báo lỗi nào, nên bộ lái phải nằm NGOÀI trang. Thứ hai, `nextId` không được
+đặt lại trong `enterGame`, nên nhiều ván trong cùng một trang cho ván khác nhau dù cùng hạt
+giống; mỗi ván một trang mới thì không gặp. Thứ ba, giao diện không được gọi hàm có tác dụng
+phụ: trước 3.45, chỉ cần dựng bảng bộ lạc ở tick 0 là `computeTribeStats` ghi vào trạng thái
+và cả ván rẽ hướng.
+
+Kết quả đo của Phase 3.45 nằm ở [docs/ket-qua-3.45.md](docs/ket-qua-3.45.md).
 
 ## Giấy phép
 

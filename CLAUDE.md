@@ -57,12 +57,25 @@ Bản đồ file đầy đủ + giải thích thiết kế: `README.md`.
     khi `fetch()` cùng lúc lấy về đúng bản mới. Với origin bẩn thì vẫn phải nạp cứng
     (`Cmd+Shift+R`) hoặc đổi cổng — và `Cmd+Shift+R` gửi qua `computer` **không ăn** trong
     Browser pane, nên cách chắc chắn ở đây vẫn là một cổng chưa dùng bao giờ.
+- **Sửa xong `js/`, `css/` hay `*.html` thì chạy `node .claude/smoke.js`** (~7 giây). Nó kiểm
+  thứ tự thẻ script theo đúng luật 2 ở trên và mở game qua `file://` trong Chrome headless.
+  Riêng lớp lúc chạy thấy được `ReferenceError` lúc nạp, thứ console của Browser pane bỏ sót.
+- **Đo dài thì dùng Chrome headless, không dùng Browser pane:** `.claude/headless-run.js` +
+  `.claude/drive.js`, mỗi job một trang mới, tất định theo hạt giống. Cách dùng ở mục "Đo" của
+  `README.md`. Ba bẫy đã trả giá ở Phase 3.45:
+  - Chuỗi `setTimeout` trong một thẻ bị ẩn bị **đóng băng im lặng** (khúc dừng ở 34, tick đứng
+    ở 18.310 qua hai lần kiểm cách nhau năm phút). Bộ lái phải nằm ngoài trang.
+  - `nextId` không được đặt lại trong `enterGame`: nhiều ván trong CÙNG một trang thì cùng hạt
+    giống vẫn ra ván khác. Mỗi ván một trang mới, hoặc gán `nextId = 1` trước `enterGame`.
+  - **Giao diện không được gọi hàm có tác dụng phụ.** `tribeScore()` chạy
+    `t.stats || computeTribeStats(t)`, và hàm sau GHI vào bộ lạc. Trước 3.45, dựng bảng bộ lạc
+    ở tick 0 là đủ đổi người thắng của kỷ nguyên 1. Giao diện đọc điểm qua `uiScore()`.
 - **Song ngữ:** mặc định tiếng Việt, đổi bằng phím `L`. `I18N.report()` in ra mọi khoá còn thiếu
   bản dịch — dùng nó thay vì đọc mã đi tìm.
 
 ## Chuẩn của dự án
 
-Mọi tuyên bố về hành vi phải **đo được**, không phỏng đoán. Đây không phải khẩu hiệu: 55 ghi chú
+Mọi tuyên bố về hành vi phải **đo được**, không phỏng đoán. Đây không phải khẩu hiệu: hơn 60 ghi chú
 trong `~/.claude/projects/-Users-hoanluu-Projects-local-game-ai-evolution/memory/` gần như mục nào
 cũng gắn một con số đo thật, và nhiều mục ghi lại đúng những lần một giả thuyết nghe hợp lý bị
 chính phép đo bác bỏ. Khi sửa cân bằng game hay hiệu năng: đo trước, sửa sau, đo lại, nói ra số.

@@ -557,7 +557,59 @@ function godPlagueFrac(atTick) {
   const t = clamp((atTick === undefined ? tick : atTick) / CONFIG.GOD.RAMP.PEAK_TICK, 0, 1);
   return P[0] + (P[1] - P[0]) * t;
 }
+function rainRadius(atTick) { return godRadius(18, godPower(atTick)); }
 
+// Duyệt những ô lương thực mà Mưa Lành rơi ở (x, y) LÚC NÀY sẽ hồi sinh: còn trên
+// bản đồ, chưa đầy, nằm trong bán kính. `visit` trả về true thì dừng sớm. Hàm trả
+// về số ô đã duyệt.
+// Hai nơi hỏi câu này: `apply` để hồi sinh, và nấc 3 của autoGodTick để biết có ô
+// nào không. Trước Phase 3.45 nấc 3 thi triển mà không hỏi, nên 7/20 lần Mưa Lành tự
+// động ở kỷ nguyên 1 (hạt giống 1–4, chinh phạt) hồi sinh 0 ô và tiêu 16 Đức Tin vào
+// đất trống. Điều kiện nằm ở một chỗ: chép nó sang nấc 3 thì hai bản sẽ lệch nhau ở
+// lần đầu tiên có người sửa một vế, và lỗi đất trống quay lại mà không có dòng nào báo.
+// Cửa nấc 3 không cần đệm kết quả: nó chỉ hỏi sau cửa ngưỡng Đức Tin và hồi chiêu, và
+// chỉ khi kẻ yếu nhất đang đói, nên đo ra 13 lần hỏi (3 lần ra 0 ô) trong 16 kỷ nguyên
+// / 426.690 tick. Cả 23 lần gọi hàm này, tính cả apply, tốn tổng 3,9–4,4 ms (hai
+// lượt đo cùng hạt giống).
+function forEachRainCell(x, y, visit) {
+  const R = rainRadius();
+  let n = 0;
+  for (const c of resourceCells.values()) {
+    if (c.type !== 'food' || c.amount >= c.max) continue;
+    if (dist(c.x, c.y, x, y) > R) continue;
+    n++;
+    if (visit(c) === true) break;
+  }
+  return n;
+}
+
+// Tham số thứ tư `major` của apply() quyết định dòng sử có thành THÔNG BÁO NỔI giữa
+// bản đồ (kèm 1,1 giây quay chậm khi ≤ 90 tick/s) hay chỉ nằm trong cột nhật ký.
+// Trước Phase 3.45 cả năm quyền năng dưới đây đều ghi không cờ, nên một cú bấm Sét
+// Trời chỉ để lại một vòng lửa, còn kết quả thì nằm ở cột phải mà người xem không nhìn.
+//
+// NƠI GỌI bật cờ chứ không phải quyền năng, vì cùng một quyền năng có thể là một cú
+// bấm hoặc một lần Chúa Tể tự động xả Đức Tin. Đo bằng mulberry32, hạt giống 1–4,
+// chinh phạt, autoGod bật, 4 kỷ nguyên nối tiếp mỗi hạt (16 kỷ nguyên, 426.690 tick),
+// sau bản sửa đồng hồ hồi chiêu ở startEra. Toast tính ở 12 tick/s, mỗi logEvent major
+// là một toast, và phút thật đã gồm phần quay chậm:
+//   - Ban Phước tự động (nấc "Đức Tin sắp tràn") là 1.381/1.429 lần tự thi triển, có ở
+//     16/16 kỷ nguyên, 18,0–38,0 lần/10k tick, tức một lần mỗi 26–54 giây thật. Gắn cờ
+//     cho nó thì toast mỗi phút thật tăng từ 11,1–18,4 lên 12,8–19,8, và phần thời gian
+//     quay chậm tăng từ 17,5–28,5% lên 20,3–30,8%, cho một sự kiện mà chính autoGodTick
+//     ghi là "không có việc gấp nào".
+//   - Dịch Bệnh tự động 38 lần ở 2/16 kỷ nguyên, Mưa Lành tự động 10 lần ở 4/16. Cả hai
+//     đổi cục diện và đã có điểm nóng camera, nên được gắn cờ. Chúng thêm 0–0,15 toast
+//     mỗi phút thật ở 15/16 kỷ nguyên; kỷ nguyên còn lại (hạt 1, kỷ nguyên 4) có 35 lần
+//     Dịch Bệnh và thêm 0,58, xem chú thích ở nấc 2.
+//   - Sét Trời và Rừng Mọc: 0 lần, vì autoGodTick không có nhánh nào gọi chúng.
+// Trước bản sửa đồng hồ, kỷ nguyên 2–4 gần như không có lần tự thi triển nào (51 lần
+// trong 279.284 tick), nên các con số đo lúc đồng hồ còn kẹt chỉ phản ánh kỷ nguyên 1.
+// Với autoGod tắt (mặc định) thì quyền năng chỉ chạy khi bấm, nên cờ không đổi nhịp
+// toast của người xem thụ động (7,4–9,9/phút thật, quay chậm 11,8–16,0%, hạt giống 1–4,
+// kỷ nguyên 1): mỗi toast thêm vào là phản hồi cho đúng một cú bấm. Đáp lời khẩn cầu
+// (grantBlessing) đã có cờ từ trước và giữ nguyên, vì nó khép lại một lời cầu mà người
+// xem đã thấy mở ra trên bản đồ.
 const GOD_POWERS = [
   {
     id: 'lightning', label: '⚡ Sét Trời', name: 'Sét Trời', tone: 'harm', cost: 24,
@@ -577,10 +629,23 @@ const GOD_POWERS = [
     // dân thường và hạ được lính đang bị thương — đủ để phát sét là một QUYẾT
     // ĐỊNH, chưa đủ để nó thay thế một trận đánh. Từ 3.34, 75 là con số ở hệ số
     // 1,0 (tick ~4.700) chứ không còn là con số của cả kỷ nguyên.
-    apply(x, y) {
+    // Đếm cái phát sét THẬT SỰ hạ được, để dòng sử báo kết quả chứ không chỉ báo hệ số.
+    // Bản cũ ghi "(×1,00)" — một con số người xem đã đọc ở bảng hint trước khi bấm, nên
+    // toast chẳng xác nhận được gì. Mọi số khác quanh Sét Trời là số học từ bảng máu;
+    // đây là chỗ duy nhất đếm được số mạng trong ván thật.
+    apply(x, y, tribe, major) {
       const S = godStrike();
-      for (const u of units) if (dist(u.x, u.y, x, y) <= S.r) u.hp -= S.unit;
-      for (const b of buildings) if (dist(b.x, b.y, x, y) <= S.r + b.size) b.hp -= S.build;
+      let dead = 0, razed = 0;
+      for (const u of units) {
+        if (dist(u.x, u.y, x, y) > S.r) continue;
+        if (u.hp > 0 && u.hp <= S.unit) dead++;
+        u.hp -= S.unit;
+      }
+      for (const b of buildings) {
+        if (dist(b.x, b.y, x, y) > S.r + b.size) continue;
+        if (b.hp > 0 && b.hp <= S.build) razed++;
+        b.hp -= S.build;
+      }
       // TƯỜNG cũng phải chịu sét. Nó không nằm trong `buildings` (xem wallCells), nên
       // vòng ngay trên bỏ sót nó — cùng cái sót đã làm máy bắn đá không bắn được
       // tường. Một tia sét chẻ đôi thành luỹ là hình ảnh mà quyền năng này hứa hẹn.
@@ -594,17 +659,30 @@ const GOD_POWERS = [
       // dựng lại bức tường tức thì: người xem thấy sét đánh trúng thành, thành không
       // đổ, và không có một dòng lỗi nào để lần theo.
       const wr = Math.ceil(S.r);
+      let wallHit = 0, wallDown = 0;
       for (let dx = -wr; dx <= wr; dx++) for (let dy = -wr; dy <= wr; dy++) {
         const w = wallCells.get((x + dx) + ',' + (y + dy));
         if (!w || w.hp <= 0 || dist(w.x, w.y, x, y) > S.r) continue;
         w.hp -= S.build;
         w.hitTick = tick;
-        if (w.hp <= 0) onWallBreached(w, null);
+        wallHit++;
+        // 'god': onWallBreached làm đủ phần trạng thái nhưng không ghi dòng "Quái vật…",
+        // vì dòng sử ngay dưới đã đếm số ô thủng (xem chú thích ở onWallBreached).
+        if (w.hp <= 0) { onWallBreached(w, null, 'god'); wallDown++; }
       }
       addFx({ type: 'bolt', x, y, life: 14, maxLife: 14, seed: tick % 97 });
       addFx({ type: 'boom', x, y, life: 22, maxLife: 22, r: S.r });
       addHotspot(x, y, 8, TL('Sét của Chúa Tể'));
-      logEvent(TL('⚡ Chúa Tể giáng sét (×{pow})', { pow: S.pow.toFixed(2) }), '#d8a544');
+      // Ô tường đếm RIÊNG, không cộng vào "công trình đổ": ô tường thủng tự dựng lại
+      // sau WALL.RUBBLE tick, còn công trình đổ thì mất hẳn. Khi sét trúng tường thì
+      // câu mở đầu bằng bức tường, vì câu mở bằng "0 mạng, 0 công trình đổ" sẽ được
+      // đọc thành một phát hụt, trong khi đòn vừa rơi trọn vào tường thành.
+      // Hệ số ×pow không còn trong câu: người bấm đã đọc nó ở bảng hint ngay trước đó.
+      logEvent(wallHit
+        ? TL('⚡ Sét đánh vào tường thành: {hit} ô trúng, {down} ô thủng · {dead} mạng · {razed} công trình đổ',
+            { hit: wallHit, down: wallDown, dead, razed })
+        : TL('⚡ Chúa Tể giáng sét: {dead} mạng, {razed} công trình đổ', { dead, razed }),
+        '#d8a544', major);
     }
   },
   {
@@ -614,7 +692,7 @@ const GOD_POWERS = [
       return T('Click 1 điểm: mọi bụi quả và ô ruộng CÒN SỐNG trong bán kính {r} ô đầy lại tức thì. '
         + 'Ô đã bị hái CẠN thì đã biến mất khỏi bản đồ — mưa không gọi lại được, nên đây là quyền năng '
         + 'phải bấm TRƯỚC khi ruộng quả tàn. Bán kính mạnh dần theo thời gian (hiện ×{pow}).',
-        { r: godRadius(18, pow).toFixed(1), pow: pow.toFixed(2) });
+        { r: rainRadius().toFixed(1), pow: pow.toFixed(2) });
     },
     // ĐỌC resourceCells, KHÔNG đọc regrowList — và đây là một lỗi im lặng đã sống
     // suốt từ Phase 3.25. `regrowList` chỉ chứa ô có `regrow > 0`, mà bản 3.25 đặt
@@ -629,16 +707,11 @@ const GOD_POWERS = [
     // hẳn khỏi bản đồ, nên mưa không hồi sinh được cái đã mất. Đó không phải một
     // ngoại lệ kỹ thuật — nó là cả sức nặng của quyền năng này: một cơn mưa đúng lúc
     // giữ được cả cánh đồng, một cơn mưa muộn thì rơi xuống đất trống.
-    apply(x, y) {
-      const R = godRadius(18, godPower());
-      let n = 0, gained = 0;
-      for (const c of resourceCells.values()) {
-        if (c.type !== 'food' || c.amount >= c.max) continue;
-        if (dist(c.x, c.y, x, y) > R) continue;
-        gained += c.max - c.amount; c.amount = c.max; n++;
-      }
-      addFx({ type: 'boom', x, y, life: 26, maxLife: 26, r: R });
-      logEvent(TL('🌧 Mưa lành hồi sinh {n} ô lương thực (+{gain} lương)', { n, gain: Math.round(gained) }), '#63b4ad');
+    apply(x, y, tribe, major) {
+      let gained = 0;
+      const n = forEachRainCell(x, y, (c) => { gained += c.max - c.amount; c.amount = c.max; });
+      addFx({ type: 'boom', x, y, life: 26, maxLife: 26, r: rainRadius() });
+      logEvent(TL('🌧 Mưa lành hồi sinh {n} ô lương thực (+{gain} lương)', { n, gain: Math.round(gained) }), '#63b4ad', major);
     }
   },
   {
@@ -649,11 +722,11 @@ const GOD_POWERS = [
         + 'bán kính {r} ô. Mạnh dần theo thời gian (hiện ×{pow}) — về cuối kỷ nguyên đủ rộng để bịt '
         + 'một hướng tiến quân.', { r: godRadius(7, pow).toFixed(1), pow: pow.toFixed(2) });
     },
-    apply(x, y) {
+    apply(x, y, tribe, major) {
       const R = godRadius(7, godPower());
       let n = 0;
       scatterCluster(x, y, R, 2, 0.6, (px, py) => { if (addResource(px, py, 'wood', CONFIG.MAP.WOOD_PER_TREE)) n++; });
-      logEvent(TL('🌲 Chúa Tể gieo {n} gốc cây', { n }), '#5aa07c');
+      logEvent(TL('🌲 Chúa Tể gieo {n} gốc cây', { n }), '#5aa07c', major);
     }
   },
   {
@@ -665,10 +738,15 @@ const GOD_POWERS = [
         + 'đầu kỷ nguyên, nên một món quà đứng yên là một món quà tan biến.',
         { food: g.food, wood: g.wood, stone: g.stone, gold: g.gold, pow: g.pow.toFixed(2) });
     },
-    apply(x, y, tribe) {
+    // Dòng sử ghi bốn khoản ĐÃ CỘNG vào kho thay cho hệ số ×pow: hệ số là con số người
+    // bấm vừa đọc ở bảng hint, còn bốn khoản này là thứ bộ lạc thật sự nhận. Kho không
+    // có trần nên khoản đã cộng đúng bằng godGift(); nếu sau này kho có trần thì phải
+    // đếm chênh lệch trước/sau ở đây, không được báo lại con số danh nghĩa.
+    apply(x, y, tribe, major) {
       const g = godGift();
       tribe.res.food += g.food; tribe.res.wood += g.wood; tribe.res.stone += g.stone; tribe.res.gold += g.gold;
-      logEvent(TL('✨ {tribe} nhận thiên ân (×{pow})', { tribe: tribe.name, pow: g.pow.toFixed(2) }), tribe.color);
+      logEvent(TL('✨ {tribe} nhận thiên ân: +{food} lương, +{wood} gỗ, +{stone} đá, +{gold} vàng',
+        { tribe: tribe.name, food: g.food, wood: g.wood, stone: g.stone, gold: g.gold }), tribe.color, major);
     }
   },
   {
@@ -685,11 +763,11 @@ const GOD_POWERS = [
     // quân đội của một bộ lạc. Đường ramp riêng, hẹp hơn nhiều, nội suy thẳng giữa
     // hai đầu PLAGUE_FRAC: 30% -> 62%. Ở đầu dải nó là một đòn làm suy yếu, ở cuối
     // dải nó vẫn không giết ai đang đầy máu — nó chỉ khiến trận đánh kế tiếp thua.
-    apply(x, y, tribe) {
+    apply(x, y, tribe, major) {
       const frac = godPlagueFrac();
       let n = 0;
       for (const u of units) if (u.tribeId === tribe.id) { u.hp -= u.maxHp * frac; n++; }
-      logEvent(TL('☠ Dịch bệnh càn quét {tribe} ({n} người, −{pct}% máu)', { tribe: tribe.name, n, pct: Math.round(frac * 100) }), tribe.color);
+      logEvent(TL('☠ Dịch bệnh càn quét {tribe} ({n} người, −{pct}% máu)', { tribe: tribe.name, n, pct: Math.round(frac * 100) }), tribe.color, major);
     }
   },
   {
@@ -1021,30 +1099,59 @@ function autoGodTick() {
   const plague = GOD_POWERS.find(p => p.id === 'plague');
   if (tribeScore(lead) > tribeScore(second) * 2.2 && faith >= plague.cost && gameMode !== 'defend') {
     faith -= plague.cost;
-    plague.apply(lead.home.x, lead.home.y, lead);
+    // Thông báo nổi (major). Đo (hạt giống 1–4 × 4 kỷ nguyên nối tiếp, 426.690 tick):
+    // 38 lần, chỉ ở 2/16 kỷ nguyên. Hạt 1 kỷ nguyên 1 có 3 lần (tick 11.260–11.740),
+    // mỗi lần trúng 110–126 người của kẻ dẫn đầu.
+    //
+    // Hạt 1 kỷ nguyên 4 có 35 lần, và chúng dồn thành một TRÀNG chứ không rải đều. Hai
+    // lần đầu (tick 20.688 và 21.420) trúng 158–161 người. 33 lần còn lại, từ tick
+    // 21.900 tới 29.900, chỉ trúng 8–35 người và nằm gọn trong 760 giây thật. Từ tick
+    // 22.440 nấc này chạy ở đúng sàn hồi chiêu: 30/31 khoảng cách giữa hai lần liền
+    // nhau bằng đúng AUTO_GOD_COOLDOWN = 240 tick, khoảng còn lại là 260. Trên cả 34
+    // khoảng của kỷ nguyên thì 30/34 bằng 240, trung vị 23 giây thật. Vì vậy từ tick
+    // 22.440 người xem gặp một toast Dịch Bệnh mỗi ~23 giây thật cho tới hết kỷ
+    // nguyên. Con số "trung bình 85 giây một lần" của bản trước là 2.971 giây thật của
+    // cả kỷ nguyên chia cho 35, và nó che tràng này vì 20.000 tick đầu không có lần nào.
+    //
+    // Vế "bỏ xa 2,2 lần" là một tỉ số và không hỏi kẻ dẫn đầu còn lớn hay không, nên
+    // nó vẫn đúng khi kẻ dẫn đầu chỉ còn vài chục người. Xem chú thích trên GOD_POWERS.
+    // Tái hiện kỷ nguyên 1 và 4 ở trên: .claude/headless-run.js, hạt 1 (mulberry32),
+    // chinh phạt, autoGod bật, 4 kỷ nguyên nối tiếp, probe bọc plague.apply và
+    // logEvent. Giây thật tính ở 12 tick/s, và mỗi logEvent major thêm 1,1 giây quay
+    // chậm ở 0,3 lần tốc độ (02-state-util.js logEvent, 15-input-boot.js frame).
+    plague.apply(lead.home.x, lead.home.y, lead, true);
     addHotspot(lead.home.x, lead.home.y, 7, TL('Dịch bệnh giáng xuống {tribe}', { tribe: lead.name }));
     lastAutoGodTick = tick;
     return;
   }
 
   // --- Nấc 3: cứu kẻ yếu nhất ---
-  if (last.starving) {
-    const rain = GOD_POWERS.find(p => p.id === 'rain');
-    if (faith >= rain.cost) {
-      faith -= rain.cost;
-      rain.apply(last.home.x, last.home.y);
-      addHotspot(last.home.x, last.home.y, 5, TL('Mưa lành cho {tribe}', { tribe: last.name }));
-      lastAutoGodTick = tick;
-      return;
-    }
+  // Chỉ mưa khi có ít nhất một ô để hồi sinh, hỏi bằng đúng hàm mà rain.apply dùng.
+  // Không có ô nào thì rơi xuống nấc 4, vì 16 Đức Tin đổ xuống đất trống không cứu ai.
+  // Đo ở kỷ nguyên 1, hạt giống 1–4: Mưa Lành tự động từ 20 lần (7 lần 0 ô) còn 9 lần
+  // (0 lần 0 ô). Phần Đức Tin để dành chảy sang nấc 4 (Ban Phước tự động 292 → 304),
+  // KHÔNG sang nấc 1: số lời cầu được đáp 203 → 201. Cả hai bản đều không có lời cầu
+  // nào tắt mà chưa được đáp (0/692 trước, 0/829 sau, 16 kỷ nguyên mỗi bản), tức nấc 1
+  // thiếu lời cầu chứ không thiếu Đức Tin.
+  const rain = GOD_POWERS.find(p => p.id === 'rain');
+  if (last.starving && faith >= rain.cost
+      && forEachRainCell(last.home.x, last.home.y, () => true) > 0) {
+    faith -= rain.cost;
+    rain.apply(last.home.x, last.home.y, null, true);   // cứu một bộ lạc đang đói: major như Dịch Bệnh
+    addHotspot(last.home.x, last.home.y, 5, TL('Mưa lành cho {tribe}', { tribe: last.name }));
+    lastAutoGodTick = tick;
+    return;
   }
   if (faith >= CONFIG.GOD.FAITH_MAX - 4) {
     // Đức Tin sắp tràn: phần hồi tiếp theo sẽ mất trắng vì bị chặn trần, nên tiêu
     // là đúng dù không có việc gấp nào.
+    // KHÔNG gắn major. Nấc này chạy 18,0–38,0 lần/10k tick ở cả 16/16 kỷ nguyên đo
+    // (hạt giống 1–4 × 4 kỷ nguyên), tức gắn cờ là một toast mỗi 26–54 giây thật cho
+    // một lần xả Đức Tin chứ không phải một biến cố.
     const bless = GOD_POWERS.find(p => p.id === 'bless');
     if (faith >= bless.cost) {
       faith -= bless.cost;
-      bless.apply(last.home.x, last.home.y, last);
+      bless.apply(last.home.x, last.home.y, last, false);
       lastAutoGodTick = tick;
     }
   }
@@ -1064,7 +1171,9 @@ function castPower(id, gx, gy) {
   // tự cũ thì cú click bị từ chối vẫn rút trọn 75 Đức Tin — người xem mất gần cả
   // cái ví để đổi lấy một dòng nhắc. `apply` của bốn quyền năng cũ không trả về gì
   // (undefined), nên chỉ `=== false` mới tính là từ chối.
-  if (power.apply(x, y, tribe) === false) return false;
+  // `true` = thông báo nổi: dòng sử có con số kết quả là phản hồi cho chính cú bấm,
+  // và nó phải hiện ra chỗ người bấm đang nhìn là khung hình, không phải cột phải.
+  if (power.apply(x, y, tribe, true) === false) return false;
   faith -= power.cost;
   return true;
 }

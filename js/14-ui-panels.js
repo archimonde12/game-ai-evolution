@@ -207,11 +207,19 @@ function renderEraPanel() {
   el('statLairs').textContent = `${lairs.length} / ${CONFIG.MONSTER.LAIRS}` +
     (lairs.length ? T('  · cấp cao nhất {tier}', { tier: maxTier })
       + (t3 ? T(' ({n} Tổ Quỷ)', { n: t3 }) : '') : '');
+  // Dòng Kỳ quan ở đầu cột đi theo thanh biên niên chứ không theo tờ nào. Nó được
+  // dựng trong renderDefendPanel ngay dưới, vì đó là hàm đổi theo thế cuộc mà
+  // enterGame gọi ngay lúc chọn (xem renderWonderPath).
   renderDefendPanel();
 }
 
+// Mọi thứ ĐỔI THEO THẾ CUỘC ở cột phải: hai khối Thủ Thành, và dòng "Đường tới Kỳ
+// quan" là nửa chinh phạt của cùng cặp ấy. enterGame (15-input-boot) gọi hàm này
+// ngay lúc bấm chọn thế cuộc, không đợi nhịp 6 khung hình, nên vào Thủ Thành thì dòng
+// Kỳ quan tắt ngay từ khung hình đầu và hàng tờ không nhảy lên ở khung hình thứ 6.
 function renderDefendPanel() {
   const on = gameMode === 'defend';
+  renderWonderPath();
   el('defendTitle').style.display = on ? '' : 'none';
   el('defendPanel').style.display = on ? '' : 'none';
   if (!on) return;
@@ -368,7 +376,10 @@ function renderTribeBoard() {
     `<th title="${T('cơ cấu quân: bộ binh / cung thủ / kỵ binh + voi / máy bắn đá + nỏ thần')}">⚔</th>` +
     `<th title="${T('lương thực')}">🌾</th><th title="${T('gỗ')}">🪵</th><th title="${T('vàng')}">🪙</th><th title="${T('đá')}">🪨</th>` +
     `<th title="${T('điểm bộ lạc')}">${T('Điểm')}</th></tr>`];
-  const ranked = tribes.slice().sort((a, b) => tribeScore(b) - tribeScore(a));
+  // Xếp hạng qua uiRanked, không qua tribeScore: xem khối chú thích ở uiScore. Ở 20
+  // tick đầu mỗi kỷ nguyên, khi còn bộ lạc chưa có stats, bảng giữ thứ tự gốc và cột
+  // điểm hiện "—" thay vì tự tính điểm hộ bộ não.
+  const ranked = uiRanked() || tribes;
   for (const t of ranked) {
     const s = t.stats || { villagers: 0, soldiers: 0, melee: 0, archers: 0, catapults: 0, cavalry: 0, popCap: 0, bcount: {} };
     // Huy hiệu trạng thái gom vào một cụm KHÔNG XUỐNG DÒNG, mỗi cái một ký tự — trước
@@ -435,11 +446,22 @@ function renderTribeBoard() {
     // loại mới vào đúng vai của nó thay vì mở một ô riêng.
     const siegeN = (s.catapults || 0) + (s.ballistas || 0);
     const heavyN = (s.cavalry || 0) + (s.elephants || 0);
+    // Lý do từng bộ lạc chưa được xây Kỳ quan nằm trong `title` của ô TÊN, không
+    // thành huy hiệu: wonderBlock khác null ở 4.017/4.187 mẫu bộ-lạc-tick còn sống (95,9%;
+    // lượt đo đợt 1 của 3.45: hạt giống 1, chinh phạt, kỷ nguyên 1–2 nối tiếp, 31.035
+    // tick, một mẫu mỗi 25 tick, tiếng Việt),
+    // nên một ký hiệu treo trên gần như mọi hàng sẽ bị mắt bỏ qua, trái với luật
+    // "chỉ hiện khi có vật cản" của ⛯ ngay trên. Lý do của bộ lạc dẫn đầu thì là chữ
+    // ở đầu cột, trên hàng tờ (xem renderWonderPath). Câu "click để nhảy camera" của
+    // hàng được nối vào sau, vì title của ô che mất title của hàng.
+    const wb = wonderReason(t);
+    const nameTitle = wb === null ? ''
+      : ` title="${escHTML(T('Chưa được khởi công Kỳ quan: {why}', { why: wb }) + '\n' + T('Click để camera nhảy tới kinh đô'))}"`;
     const army = `${s.melee || 0}<span style="color:var(--bone-3)">/</span>${s.archers || 0}`
       + `<span style="color:var(--bone-3)">/</span><span style="color:${heavyN ? 'var(--gold)' : 'inherit'}" title="${T('kỵ binh {a} · voi chiến {b}', { a: s.cavalry || 0, b: s.elephants || 0 })}">${heavyN}</span>`
       + `<span style="color:var(--bone-3)">/</span><span title="${T('máy bắn đá {a} · nỏ thần {b}', { a: s.catapults || 0, b: s.ballistas || 0 })}">${siegeN}</span>`;
     rows.push(`<tr class="${t.alive ? '' : 'dead'}" data-tribe="${t.id}" title="${T('Click để camera nhảy tới kinh đô')}">
-      <td><span class="swatch" style="background:${t.color}"></span><span class="tribe-name">${t.name}</span>${tags}</td>
+      <td${nameTitle}><span class="swatch" style="background:${t.color}"></span><span class="tribe-name">${t.name}</span>${tags}</td>
       <td title="${T('{age} — mái {mat}', { age: CONFIG.AGE.NAMES[t.age], mat: roofMatName(t.age) })}"><span class="swatch" style="background:${AGE_MAT[t.age].roof}"></span>${t.age}</td>
       <td class="pop3" title="${T('{v} dân thường · {s} quân · trần {cap}', { v: s.villagers, s: s.soldiers, cap: s.popCap })}">${s.villagers}<span
         class="sl">/</span><span style="color:var(--gold)">${s.soldiers}</span><span
@@ -449,10 +471,195 @@ function renderTribeBoard() {
       <td>${Math.round(t.res.wood)}</td>
       <td>${Math.round(t.res.gold)}</td>
       <td>${Math.round(t.res.stone)}</td>
-      <td>${tribeScore(t)}</td>
+      <td>${uiScoreText(t)}</td>
     </tr>`);
   }
   setPanelHTML(el('tribeBoard'), rows.join(''));
+}
+
+// ============================================================
+// XẾP HẠNG CHO GIAO DIỆN — không bao giờ điền `stats` thay bộ não
+// ============================================================
+// tribeScore() (12-loop-era) đọc `t.stats || computeTribeStats(t)`, và
+// computeTribeStats GHI vào bộ lạc: tribe.stats, jobCounts, trainActive, healers,
+// infirmaries. Ở 20 tick đầu mỗi kỷ nguyên `stats` còn null vì bộ não chạy lệch pha
+// (BRAIN_INTERVAL 20, brainSkew 5: bộ lạc 3 nghĩ lần đầu ở tick 5, bộ lạc 0 ở tick 20).
+// Một lời gọi tribeScore từ giao diện trong khoảng ấy điền stats TRƯỚC bộ não, và mô
+// phỏng đọc nó, ví dụ 07-ai-villager đọc stats.pop thay cho giá trị dự phòng 20. Ván
+// người chơi xem vì thế khác ván mà bộ đo headless (drive.js, không dựng giao diện)
+// đo được, mà không có lỗi nào báo ra.
+//
+// Lỗi này có từ trước 3.45 ở bảng bộ lạc tờ 2 và ở bảng phủ trên khung hình; dòng Kỳ
+// quan ở đầu cột chỉ đưa nó lên màn hình mặc định. ĐO (Chrome headless, .claude/cdp.js
+// + drive.js, chinh phạt, trần 30.000 tick, cửa sổ 1440×900, so __drive.digest() từng
+// tick với một lượt cùng hạt giống không dựng giao diện): trên bản trước sửa, digest
+// lệch từ tick 2 của kỷ nguyên 1 ở cả ba cách dựng thử, và mỗi cách chỉ ghi stats
+// của bốn bộ lạc đúng một lần, ở tick 0. Ba cách ấy là bấm bật bảng phủ (hạt giống
+// 1 và 2), chỉ dựng tờ mặc định qua renderWonderPath (hạt giống 1) và chỉ dựng bảng
+// bộ lạc tờ 2 (hạt giống 1). Sau bản sửa, lượt dựng nặng nhất chạy sau MỖI tick từ
+// tick 0: toàn bộ thân frame() trừ simulationTick, đủ năm tờ, hai bảng phủ bật. Digest
+// trùng với lượt không dựng ở 456/456 mốc 100 tick (hạt giống 1: 45.763 tick, hai kỷ
+// nguyên kết thúc bằng Kỳ quan ở tick 20.193 và 25.570) và 600/600 mốc (hạt giống 2:
+// hai kỷ nguyên hết giờ ở tick 30.000). Ở 60 tick đầu của mỗi kỷ nguyên, digest so
+// từng tick cũng trùng 120/120 mỗi hạt giống, và giao diện gọi computeTribeStats 0 lần.
+//
+// uiScore trả null cho bộ lạc còn sống mà chưa có stats; bộ lạc đã diệt vong được 0,
+// đúng giá trị tribeScore trả cho nó, nhưng không đi qua nhánh computeTribeStats.
+function uiScore(t) {
+  if (!t.alive) return 0;
+  return t.stats ? tribeScore(t) : null;
+}
+function uiScoreText(t) {
+  const v = uiScore(t);
+  return v === null ? '—' : v;
+}
+// Thứ hạng giống hệt endEra sẽ xếp (cùng điểm, cùng thứ tự gốc trước khi sort), hoặc
+// null khi còn bộ lạc chưa có điểm: xếp một nửa bàn cờ thì "dẫn đầu" là một cái tên
+// sai chứ không phải một cái tên tạm.
+function uiRanked() {
+  if (tribes.some(t => uiScore(t) === null)) return null;
+  return tribes.slice().sort((a, b) => uiScore(b) - uiScore(a));
+}
+
+// ============================================================
+// ĐƯỜNG TỚI KỲ QUAN — vì sao kỷ nguyên này chưa kết thúc
+// ============================================================
+// Đọc ĐÚNG wonderBlock() (11-tribe-brain), hàm mà bộ não dùng để quyết định đặt
+// móng, nên chữ trong cột không thể nói khác với điều đang thật sự xảy ra. Trước bản
+// 3.45 hàm ấy có 0 lời gọi từ giao diện dù chú thích của nó hứa "bảng bộ lạc hiện
+// dòng còn thiếu gì": người xem chỉ thấy 👑 khi bộ lạc ĐÃ đủ Thiên Mệnh, và lý do có
+// mặt trong bảng ở 0/3.753 mẫu bộ-lạc-tick (cùng bộ lấy mẫu với con số 4.017/4.187 ở
+// renderTribeBoard, chạy trên bản trước 3.45: hạt giống 1, chinh phạt, kỷ nguyên 1–2
+// nối tiếp, một mẫu mỗi 25 tick, tiếng Việt).
+//
+// Thủ Thành không có Kỳ quan, nên ở đó wonderBlock trả cùng một câu cho cả bốn
+// bộ lạc và hiện ra chỉ thành nhiễu. Bộ lạc đã diệt vong không còn đường nào để chặn.
+function wonderReason(t) {
+  return (gameMode !== 'defend' && t.alive) ? wonderBlock(t) : null;
+}
+
+// Chữ đưa vào innerHTML và vào thuộc tính phải thoát ký tự: lý do do T() trả về,
+// có ghép tên riêng và bản dịch, và nó phải tới DOM đúng nguyên văn.
+function escHTML(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+}
+
+// CHỖ ĐẶT: đầu cột dán đỉnh (#paneHead), giữa thanh biên niên và hàng tờ, tức là
+// không thuộc tờ nào. Đợt sửa đầu đặt dòng này dưới bảng ở tờ "Bộ lạc", nên ở màn
+// hình mặc định (tờ "Chúa Tể" mở sẵn, bảng phủ tắt) lý do không hiện ở mẫu nào (số
+// đo ở cuối khối chú thích dưới): người xem phải biết trước rằng có câu trả lời thì
+// mới bấm sang tờ khác để tìm.
+// Dòng này cùng loại với ba con số của thanh biên niên chứ không cùng loại với một
+// tờ, vì nó có nghĩa ở mọi thời điểm của ván chinh phạt và trả lời đúng câu mà thanh
+// tiến độ kỷ nguyên gợi ra: "kỷ nguyên này kết thúc bằng đường nào". Phần tử là thẻ
+// tĩnh trong civilization.html, có sẵn nội dung giữ chỗ; ở đây chỉ đọc nó.
+const wonderPathEl = el('wonderPath');
+
+// Chỉ nói về bộ lạc DẪN ĐẦU, và đó không phải chọn cho gọn: hết giờ thì người
+// thắng là ranked[0] (xem endEra), nên vật cản của đúng bộ lạc này là câu trả lời
+// cho "vì sao ván này chưa kết thúc". Lượt đo 2026-09-04: trong các ván hết giờ,
+// cửa chặn bộ lạc dẫn đầu là Thiên Mệnh ở 12/16 ván.
+//
+// Hiện ở MỌI tờ mà không cần hover: renderDefendPanel gọi hàm này, và nó chạy trong
+// renderEraPanel, tức trong nhóm hàm frame() gọi mỗi 6 khung hình bất kể tờ nào đang
+// mở; hook đổi ngôn ngữ ở 17-i18n-boot và enterGame ở 15-input-boot cũng gọi nó ngay.
+// Dòng chỉ vắng mặt ở chế độ Thủ Thành (không có Kỳ quan để chặn): hàm ghi chuỗi rỗng
+// và `:empty` ở CSS cho dòng cao 0px. Chế độ chơi chỉ đổi qua trang bìa, nên trong
+// một ván dòng không bao giờ bật/tắt.
+//
+// GIỮ CHỖ, không để trống. Lúc tải trang, dòng đã có hai hàng giữ chỗ tĩnh trong
+// civilization.html, nên khi vào ván chinh phạt hàng tờ không nhảy 46px ở khung hình
+// thứ 6 như bản đợt 2. Ở 20 tick đầu mỗi kỷ nguyên chưa có bảng xếp hạng (uiRanked
+// trả null, xem khối chú thích ở uiScore), và dòng hiện lại đúng hai hàng giữ chỗ ấy
+// thay vì tự tính điểm hộ bộ não hay giữ tên kẻ dẫn đầu của kỷ nguyên trước.
+// Đo bằng vòng rAF thật của game (không drive.js), 1440×900 tiếng Việt và 1024×768
+// tiếng Anh: đỉnh hàng tờ ở 126px từ lúc tải trang và ở cả 12 khung hình đầu sau khi
+// bấm Chinh phạt, còn bản đợt 2 ở 80px qua 6 khung hình rồi nhảy xuống 126px. Vào Thủ
+// Thành thì hàng tờ ở 80px ngay từ khung 1 (bản đợt 2 còn ở 126px trong 2–3 khung
+// đầu), và đổi ngôn ngữ ở Thủ Thành không làm dòng hiện lại.
+//
+// Khi đã có thứ hạng, dòng ở một trong ba trạng thái, suy từ wonderBlock(lead) và
+// wonderWatch:
+//   · khác null → hiện nguyên văn lý do. Kể cả khi kẻ khác đang xây Kỳ quan: thanh
+//     đếm ngược trên khung hình trả lời "còn bao lâu", còn dòng này trả lời "vì sao
+//     kẻ dẫn đầu chưa xây được", là hai câu hỏi khác nhau.
+//   · null, wonderWatch thuộc chính nó → tiến độ công trường hoặc số tick còn giữ.
+//     Đọc wonderWatch, đúng nguồn mà thanh đếm ngược ở 13g-render-frame đọc, chứ không
+//     tự dò lại `buildings`: updateWonderRace dựng lại wonderWatch mỗi tick sau bộ
+//     não, và hai chỗ hiện cùng một Kỳ quan phải đọc cùng một bản. Đợt đầu ẩn dòng ở
+//     trạng thái này để nhường cho thanh kia. Ở đầu cột thì không ẩn được: dòng biến
+//     mất sẽ kéo hàng tờ cùng cả tờ đang mở lên 46px, rồi đẩy xuống lại khi Kỳ quan đổ.
+//   · null, không có Kỳ quan nào → luật chơi không còn chặn gì; phần còn lại là
+//     quyết định riêng của bộ lạc (kho đá, gen wonderDrive), thứ wonderBlock cố ý
+//     không xét. Nói đúng chừng ấy, không đoán thêm.
+//
+// ĐO (Chrome headless qua .claude/cdp.js + drive.js, tờ "Chúa Tể" mở, bảng phủ tắt,
+// sau mỗi mẫu dựng lại cột bằng đúng nhóm hàm frame() gọi mỗi 6 khung hình; hạt giống
+// 1 ở cửa sổ 1440×900 và hạt giống 2 ở 1024×768, mỗi hạt giống hai kỷ nguyên chinh
+// phạt nối tiếp trần 30.000 tick, một mẫu mỗi 20 tick, chạy riêng cho VI và EN). Bộ
+// lấy mẫu chỉ xếp hạng khi mọi bộ lạc sống đã có stats, nên chính nó không ghi gì:
+// digest của nó trùng lượt không dựng ở 456/456 và 600/600 mốc 100 tick.
+//   · Lý do nguyên văn (hoặc câu "luật chơi đã cho phép") là chữ đang hiện, không bị
+//     gì che, đúng tên bộ lạc dẫn đầu, ở 2.019/2.019 mẫu (hạt giống 1) và 2.998/2.998
+//     mẫu (hạt giống 2), ở cả hai ngôn ngữ, kể cả các mẫu đo lúc cột đã cuộn xuống.
+//     Phép đo đợt 2 trên bản đợt đầu (dòng còn nằm ở tờ Bộ lạc) ra 0/2.347 và 0/2.999.
+//   · Kỳ quan của chính kẻ dẫn đầu: 268/268 mẫu (hạt giống 1) hiện đúng câu dựng từ
+//     wonderWatch. Giữ chỗ ở đầu kỷ nguyên 2: 1/1 mẫu mỗi lượt.
+//   · Khối cao 46px và đỉnh hàng tờ ở 126px trong cả 2.288 + 2.999 mẫu của mỗi ngôn
+//     ngữ; hàng lý do đúng một dòng, tràn ngang 0, nhãn bị cắt 0, khoá thiếu bản dịch 0.
+// Bộ lạc dẫn đầu luôn là bộ lạc CÒN SỐNG có điểm cao nhất: bộ lạc đã diệt vong cố ý
+// không mang lý do (wonderReason trả null), nên nó không bao giờ vào mẫu số.
+function renderWonderPath() {
+  if (gameMode === 'defend') { setPanelHTML(wonderPathEl, ''); return; }
+  const tip = T('Bộ lạc đứng đầu bảng điểm (kẻ thắng nếu kỷ nguyên hết giờ) và điều luật đang chặn nó khởi công Kỳ quan. Lý do của từng bộ lạc: rê chuột lên tên bộ lạc ở tờ Bộ lạc (phím 2).');
+  if (wonderPathEl.title !== tip) wonderPathEl.title = tip;
+  // Kỷ nguyên ĐÃ khép bằng Kỳ quan: thẻ tổng kết còn đứng 260 khung hình (vô hạn nếu
+  // tắt autoEra), và trong lúc ấy nhánh wonderWatch bên dưới sẽ đọc ra "còn 0 tick là
+  // thắng" — một câu tương lai cho một chuyện đã xong. Đọc thẳng wonderWinnerTribe,
+  // đúng biến mà nextEraPolicies dùng để chọn người truyền gen.
+  if (eraState === 'ended' && wonderWinnerTribe >= 0) {
+    setPanelHTML(wonderPathEl, wonderPathHTML(tribes[wonderWinnerTribe], T('Kỳ quan đứng vững — đã thắng kỷ nguyên'), ' own'));
+    return;
+  }
+  const ranked = uiRanked();
+  const lead = ranked && ranked.find(t => t.alive);
+  if (!lead) { setPanelHTML(wonderPathEl, wonderPathWaitHTML()); return; }
+  const why = wonderReason(lead);
+  const ww = wonderWatch && wonderWatch.tribeId === lead.id ? wonderWatch : null;
+  let body, tone = ' own';
+  if (why !== null) { body = why; tone = ''; }
+  else if (ww && ww.phase === 'building') {
+    body = T('đang dựng Kỳ quan — {pct}%', { pct: Math.round(ww.progress * 100) });
+  } else if (ww) {
+    body = T('Kỳ quan đã khánh thành — còn {left} tick là thắng',
+      { left: Math.max(0, CONFIG.WONDER.HOLD_TICKS - (tick - ww.doneAt)) });
+  } else { body = T('luật chơi đã cho phép — chưa đặt móng'); tone = ' ready'; }
+  setPanelHTML(wonderPathEl, wonderPathHTML(lead, body, tone));
+}
+
+// Hai hàng giữ chỗ, cùng khung với wonderPathHTML nên cùng chiều cao 46px. Phải khớp
+// từng thẻ với bản tĩnh trong civilization.html: bản ấy hiện từ lúc tải trang tới lần
+// dựng đầu, bản này hiện ở 20 tick đầu mỗi kỷ nguyên.
+function wonderPathWaitHTML() {
+  return `<div class="wp-row1"><span class="wp-k">🏛 <span>${T('Đường tới Kỳ quan')}</span></span>`
+    + `<span class="wp-who"><span>${T('dẫn đầu')}</span> <b>—</b></span></div>`
+    + `<div class="wp-row2"><span class="wp-why wait">${T('chờ bảng điểm đầu tiên của kỷ nguyên')}</span></div>`;
+}
+
+// HAI HÀNG CỐ ĐỊNH: hàng 1 là nhãn + bộ lạc, hàng 2 là lý do, một mình một hàng.
+// Đợt đầu viết cả ba phần thành một dòng chảy, và ở tiếng Anh cụm "(0/1)" rơi một
+// mình xuống dòng 2. Giờ hàng 2 là đúng một dòng ở 64/64 tổ hợp dựng thử (8 kiểu
+// lý do × 4 bộ lạc dẫn đầu × 2 ngôn ngữ) ở cột 410 và 412px; câu dài nhất là bản EN
+// "… holds a Wonder — it must be destroyed first", rộng 300px trong hàng 374px. Cụm
+// "chữ cuối + (a/b)" còn được dán bằng .wp-nw: ép khối hẹp dần từ 340 xuống 110px,
+// cụm ấy không bị tách ở 48/48 bề ngang thử, nên nếu một bản dịch sau này dài ra thì
+// con số vẫn đi cùng chữ đứng trước nó. textContent không đổi, nên phép so nguyên
+// văn với wonderBlock vẫn đúng.
+function wonderPathHTML(lead, body, tone) {
+  const why = escHTML(body).replace(/(\S+ \([^()]*\))$/, '<span class="wp-nw">$1</span>');
+  return `<div class="wp-row1"><span class="wp-k">🏛 ${T('Đường tới Kỳ quan')}</span>`
+    + `<span class="wp-who">${T('dẫn đầu')}<span class="swatch" style="background:${lead.color}"></span><b>${lead.name}</b></span></div>`
+    + `<div class="wp-row2"><span class="wp-why${tone}">${why}</span></div>`;
 }
 
 // ============================================================
@@ -1334,7 +1541,10 @@ function renderLog() {
 let showTribes = false, showLog = false;
 
 function renderOverlayTribes() {
-  const ranked = tribes.slice().sort((a, b) => tribeScore(b) - tribeScore(a));
+  // uiRanked chứ không tribeScore, cùng lý do với bảng ở cột phải (xem uiScore). Bảng
+  // này còn dựng ngay lúc bấm chip bật nó, nên bấm chip ở 20 tick đầu kỷ nguyên cũng
+  // từng điền stats hộ bộ não.
+  const ranked = uiRanked() || tribes;
   // Cùng cách gộp với bảng ở cột phải (xem renderTribeBoard): hai bảng nói khác
   // nhau về cùng một trạng thái thì người xem phải tự đoán bên nào đang nói thật.
   let html = `<table><tr><th>${T('Bộ lạc')}</th><th title="${T('thời đại 1-5')}">${T('Đại')}</th>`
@@ -1350,12 +1560,18 @@ function renderOverlayTribes() {
       + (gameMode !== 'defend' && t.alive && t.townsRazed >= CONFIG.WONDER.NEED_TOWNS
           ? `<span class="tg" style="color:var(--gold-hi)" title="${T('đủ Thiên mệnh — được khởi công Kỳ quan')}">👑</span>` : '')
       + (t.prayer ? `<span class="tg" style="color:var(--gold)" title="${T('đang khẩn cầu')}">🙏</span>` : '');
+    // Cùng lý do Kỳ quan với bảng ở cột phải, cùng chỗ đặt (title ô tên). Chỉ là
+    // một thuộc tính: bảng phủ này không cao thêm một điểm ảnh nào, nên các phép
+    // né chồng lấn đo theo khung của nó (layoutToasts) vẫn đúng như cũ.
+    const wb = wonderReason(t);
+    const nameTitle = wb === null ? ''
+      : ` title="${escHTML(T('Chưa được khởi công Kỳ quan: {why}', { why: wb }) + '\n' + T('Click để camera nhảy tới kinh đô'))}"`;
     html += `<tr class="${t.alive ? '' : 'dead'}" data-tribe="${t.id}" title="${T('Click để camera nhảy tới kinh đô')}">
-      <td><span class="sw" style="background:${t.color}"></span>${t.name}${tg}</td>
+      <td${nameTitle}><span class="sw" style="background:${t.color}"></span>${t.name}${tg}</td>
       <td title="${T('{age} — mái {mat}', { age: CONFIG.AGE.NAMES[t.age], mat: roofMatName(t.age) })}"><span class="sw" style="background:${AGE_MAT[t.age].roof}"></span>${t.age}</td>
       <td class="pop3" title="${T('{v} dân · {s} quân · trần {cap}', { v: s.villagers, s: s.soldiers || 0, cap: s.popCap })}">${s.villagers}<span class="sl">/</span><span style="color:var(--gold)">${s.soldiers || 0}</span><span class="sl">/</span><span style="color:var(--bone-3)">${s.popCap}</span></td>
       <td>${s.melee || 0}<span style="color:var(--bone-3)">/</span>${s.archers || 0}<span style="color:var(--bone-3)">/</span><span style="color:${s.cavalry ? 'var(--gold)' : 'inherit'}">${s.cavalry || 0}</span><span style="color:var(--bone-3)">/</span>${s.catapults || 0}</td>
-      <td>${tribeScore(t)}</td></tr>`;
+      <td>${uiScoreText(t)}</td></tr>`;
   }
   setPanelHTML(el('ovTribes'), html + '</table>');
 }
@@ -1560,7 +1776,11 @@ const GENE_LABELS = {
 const HEADLINE_GENES = ['aggression', 'militaryRatio', 'rangedRatio', 'discipline', 'garrison', 'piety'];
 
 function showEraCard(winner, reason) {
-  const s = winner.stats || computeTribeStats(winner);
+  // endEra gọi computeTribeStats cho cả bốn bộ lạc ngay trước khi gọi hàm này, nên
+  // `winner.stats` luôn có sẵn ở đây. Bản cũ vẫn để dự phòng `|| computeTribeStats`,
+  // tức một đường GHI vào bộ lạc nằm trong giao diện (xem uiScore). Dự phòng giờ là
+  // một bản số 0 không ghi gì, và điểm đọc qua uiScoreText cùng lý do.
+  const s = winner.stats || { villagers: 0, soldiers: 0, bcount: { town: 0, house: 0, farm: 0, barracks: 0, tower: 0 } };
   // So gen nhà vô địch kỳ này với nhà vô địch kỳ trước: mũi tên lên/xuống chính
   // là "tiến hoá" hiện ra thành hình — thứ đáng xem nhất của cả trò chơi.
   const prev = eraHistory.length > 1 ? eraHistory[1].policy : null;
@@ -1589,7 +1809,7 @@ function showEraCard(winner, reason) {
       <div class="fact"><b>${s.villagers + s.soldiers}</b><span>${T('dân số')}</span></div>
       <div class="fact"><b>${winner.kills}</b><span>${T('chiến công')}</span></div>
       <div class="fact"><b>${s.bcount.town + s.bcount.house + s.bcount.farm + s.bcount.barracks + s.bcount.tower}</b><span>${T('công trình')}</span></div>
-      <div class="fact"><b>${tribeScore(winner)}</b><span>${T('điểm')}</span></div>
+      <div class="fact"><b>${uiScoreText(winner)}</b><span>${T('điểm')}</span></div>
     </div>
     <div class="dna">
       <div class="dna-title">${T('Gen chiến lược thắng cuộc')}${prev ? T(' — so với nhà vô địch kỳ trước') : ''}</div>

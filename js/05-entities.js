@@ -33,6 +33,19 @@ function startEra(policies) {
   eraState = 'playing';
   eraBannerFrames = 0;
   lastWarSpot = null;
+  // Đồng hồ hồi chiêu của Chúa Tể tự động (12-loop-era.js) đếm bằng `tick`, mà
+  // `tick` vừa về 0 ở dòng đầu hàm này. Thiếu dòng này thì mốc của kỷ nguyên trước
+  // nằm SAU tick hiện tại, và nấc 2–4 của autoGodTick bị chặn tới khi tick đuổi kịp
+  // mốc cộng 240. Một lần thi triển sau tick 29.760 là kỷ nguyên sau không bao giờ
+  // đuổi kịp, và vì không còn lần nào để dời mốc nên nó kẹt qua mọi kỷ nguyên sau.
+  // Đặt ở startEra chứ không ở beginNextEra/enterGame vì đây là cửa duy nhất đặt
+  // `tick = 0`. Đo bằng hạt giống 1–4, chinh phạt, autoGod, 4 kỷ nguyên nối tiếp,
+  // trần 30.000 tick. Trước khi sửa, mốc kẹt ở cả 12/12 kỷ nguyên 2–4, và nấc 2–4
+  // chỉ thi triển 51 lần trong 279.284 tick, trong đó 50 lần thuộc đúng kỷ nguyên có
+  // mốc cũ là 12.584. Kỷ nguyên 1 thì có 315 lần trong 102.646 tick. Sau khi sửa,
+  // kỷ nguyên 2–4 có 1.113 lần trong 324.044 tick (34,3 lần/10k tick, kỷ nguyên 1 là
+  // 30,8), nên nhánh autoGod bật mới thật sự là chính sách mà thiết kế mô tả.
+  lastAutoGodTick = -9999;
   history.ticks.length = 0;
   for (let i = 0; i < 4; i++) { history.pop[i].length = 0; history.food[i].length = 0; }
 
@@ -1377,7 +1390,22 @@ function tickWalls() {
 // Nhật ký có NHỊP RIÊNG cho mỗi bộ lạc, không mỗi ô một dòng: một đạo quân đục
 // đồng loạt năm ô sẽ đẩy năm dòng giống hệt nhau vào sử — đúng cái làm dòng sử
 // mất giá trị, vì thứ đáng nhớ ("thành của ai vỡ") chìm trong thứ lặp lại.
-function onWallBreached(w, attacker) {
+//
+// `cause` là nguyên nhân khi không có kẻ tấn công nào. Hiện chỉ có một giá trị là
+// 'god', do Sét Trời truyền vào (GOD_POWERS 'lightning' ở 12-loop-era.js). Trước bản
+// này sét gọi onWallBreached(w, null), và hàm coi `attacker` null là quái vật. Một
+// cú bấm Sét Trời vào cổng thành vì thế để lại tới ba thông báo nổi, và hai trong số
+// đó ghi sai tác giả: "⛩ Quái vật PHÁ CỔNG THÀNH…" (mỗi ô cổng một dòng sử, các dòng
+// liền nhau gộp thành một toast) và "🧱 Quái vật chọc thủng tường thành…". Với cause
+// 'god' hàm vẫn làm đủ phần trạng thái (hp, downUntil, lastBreach, nổ, điểm nóng) rồi
+// thoát trước khối dòng sử, vì dòng sử của chính Sét Trời đã đếm số ô thủng.
+// Đo bằng castPower('lightning') ở hạt 2, chinh phạt, kỷ nguyên 1, tick 15.000, với
+// máu các ô trong bán kính sét hạ sẵn về 5 để chắc chắn thủng. Vào cổng (102, 52)
+// thì 5 ô cổng + 8 ô tường thủng, và số dòng sử major giảm từ 7 xuống 1, số toast từ
+// 3 xuống 1. Vào một đoạn tường xa mọi cổng thì 13 ô thủng, dòng sử và toast cùng
+// giảm từ 2 xuống 1. Phần trạng thái (hp, downUntil, lastBreach, số điểm nóng)
+// trùng nhau trước và sau, và chữ toast được kiểm ở cả tiếng Việt lẫn tiếng Anh.
+function onWallBreached(w, attacker, cause) {
   w.hp = 0;
   w.downUntil = tick + CONFIG.WALL.RUBBLE;
   addFx({ type: 'boom', x: w.x, y: w.y, life: 20, maxLife: 20, r: 1.2 });
@@ -1391,6 +1419,11 @@ function onWallBreached(w, attacker) {
   // ở đây thay cho một vòng quét ở đó.
   t.lastBreach = { x: w.x, y: w.y, tick };
   addHotspot(w.x, w.y, 5, w.gate ? TL('Cổng thành {tribe} vỡ', { tribe: t.name }) : TL('Tường thành {tribe} vỡ', { tribe: t.name }));
+  // Sét không ghi dòng sử nào ở đây và cũng KHÔNG đặt `t.wallLogAt`. Trường ấy chỉ
+  // được đọc ở nhánh tường thường ngay dưới để giãn các dòng "chọc thủng" cách nhau
+  // 400 tick, nên nó là nhịp của dòng sử chứ không phải trạng thái mô phỏng. Không
+  // đặt nó thì một đạo quân đục tường trong 400 tick sau cú sét vẫn được ghi tên.
+  if (cause === 'god') return;
   // CỔNG VỠ LUÔN ĐƯỢC MỘT DÒNG SỬ, không đi qua nhịp 400 tick của tường thường.
   // Cả bức tường chỉ có 20 ô cổng trên 320 ô (4 cạnh × GATE_SPAN 5), và ba ô cánh
   // cửa ở chính giữa một cạnh là chỗ mà cả người xem lẫn kẻ tấn công đều biết là

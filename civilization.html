@@ -288,6 +288,18 @@
       </div>
     </div>
 
+    <!-- Đường tới Kỳ quan: bộ lạc dẫn đầu và điều luật đang chặn nó khởi công. Nằm
+         trong đầu cột chứ không trong tờ nào, cùng lý do với thanh biên niên: ở ván
+         chinh phạt nó có nghĩa ở mọi thời điểm, nên đổi tờ không được làm nó biến
+         mất. Nội dung do renderWonderPath() ghi; rỗng (cao 0px) ở Thủ Thành.
+         Hai hàng dưới đây là chữ GIỮ CHỖ, cùng khung với wonderPathWaitHTML() ở
+         14-ui-panels: khối cao đủ 46px ngay từ lúc tải trang, nên vào ván chinh phạt
+         hàng tờ không nhảy xuống ở lần dựng đầu. data-i18n đặt trên từng mảnh chữ chứ
+         không trên #wonderPath: i18nApply ghi lại innerHTML của phần tử mang nó, nên
+         đổi ngôn ngữ ở Thủ Thành sẽ nhét chữ giữ chỗ vào khối đang rỗng, và setPanelHTML
+         thấy chuỗi rỗng mới trùng chuỗi rỗng cũ nên không xoá nó đi. -->
+    <div id="wonderPath"><div class="wp-row1"><span class="wp-k">🏛 <span data-i18n>Đường tới Kỳ quan</span></span><span class="wp-who"><span data-i18n>dẫn đầu</span> <b>—</b></span></div><div class="wp-row2"><span class="wp-why wait" data-i18n>chờ bảng điểm đầu tiên của kỷ nguyên</span></div></div>
+
     <nav id="paneTabs" role="tablist" aria-label="Các tờ số liệu">
       <button class="pane-tab" role="tab" data-tab="god" aria-controls="pane-god" aria-selected="true" title="Quyền năng &amp; lời khẩn cầu — phím 1">
         <span class="tb-ico">⚡</span><span class="tb-name" data-i18n>Chúa Tể</span><i class="tab-badge" id="badgePray"></i>

@@ -2065,9 +2065,87 @@ function grantBlessing(tribe, kind, opts) {
 
   if (kind === 'rain') {
     tribe.res.food += Math.round(320 * m);
-    // Mưa còn làm mọi ô lương thực trên bản đồ đầy lại một phần — hiệu ứng lan ra
-    // cả thế giới chứ không chỉ vào kho, nên nó đáng xem chứ không chỉ đáng đọc.
-    for (const c of regrowList) c.amount = Math.min(c.max, c.amount + c.max * 0.45);
+    // Mưa còn làm ô lương thực trên ĐẤT CỦA BỘ LẠC NHẬN PHƯỚC đầy lại một phần.
+    //
+    // Bản cũ duyệt `regrowList`, và vế bụi quả đã chết từ Phase 3.25 mà không ai
+    // hay. Danh sách ấy chỉ giữ ô có `regrow > 0`, mà 3.25 đặt MAP.BERRY_REGROW = 0
+    // để lương thực thành hữu hạn, nên trong danh sách chỉ còn ô ruộng. Đây đúng là
+    // lỗi Phase 3.34 đã sửa cho quyền năng Mưa Lành (GOD_POWERS 'rain' ở
+    // 12-loop-era.js), chỉ là đường ban phước bị bỏ sót. Đo trên 79 lượt bộ lạc
+    // (cách tái hiện ở cuối khối), mỗi lượt chạy bản cũ và bản mới trên CÙNG một
+    // trạng thái rồi khôi phục: bản cũ chạm 0 bụi quả ở cả 79/79 lượt. Tệ hơn, nó
+    // đổ 132.562 lương vào ruộng của CẢ BẢN ĐỒ mà chỉ 32,1% nằm trên đất bộ lạc
+    // nhận phước, còn 67,9% vào ruộng của kẻ thù. Ở 7/79 lượt kẻ thù nhận trọn
+    // 100%, và 6 lượt trong số đó là bộ lạc chưa có ruộng nào.
+    //
+    // Phạm vi là LÃNH THỔ chứ không phải bán kính quanh kinh đô. Lãnh thổ là luật
+    // chơi từ Phase 3.33 (đất nhà = nơi no), là đường biên người xem nhìn thấy, và
+    // terrOwnerAt chỉ là một lần tra mảng, đúng phép tra mà tickSupply đang dùng.
+    // Bán kính thì không theo kịp kho hàng đặt xa cạnh mỏ, mà lại trùm sang đất
+    // địch khi hai kinh đô gần nhau. Duyệt resourceCells chứ không duyệt
+    // regrowList, nên ô đã hái cạn (removeResource xoá khỏi bản đồ) không bao giờ
+    // được hồi sinh, khớp luật hữu hạn của 3.25.
+    //
+    // Sau khi sửa, cùng 79 lượt: 1.095 ô bụi quả + 1.775 ô ruộng, thêm 93.379
+    // lương, 100% trên đất mình, 0 ô ruộng địch. Ruộng nhà nhận đúng 42.509 lương
+    // như bản cũ (trùng ở 79/79 lượt), tức bản sửa chỉ cắt phần chảy sang địch và
+    // thêm vế bụi quả. Phần trên bản đồ bằng 1,76 lần phần cộng thẳng vào kho
+    // (Σ 320 × m = 53.055), trung vị 1,65, dao động 0–4,40. Lượt ra 0 là bộ lạc mà
+    // đất nhà không còn ô lương thực nào bị hái dở.
+    //
+    // Chi phí: mỗi lần mưa duyệt hết resourceCells (trung vị 6.936 ô, tối đa 7.423
+    // trong 79 lượt trên). Đo bằng 200 lần gọi liên tiếp, một lần mưa tốn 0,09–0,28
+    // lần thời gian trung bình của một tick, đo trên cùng trang ngay trước đó (17
+    // lượt bộ lạc: hạt 1–4 ở tick 12.000, hạt 2 và 4 ở tick 21.000). Hàm này có ba
+    // đường gọi: divineFavour mỗi 2.400 tick (12 lần mỗi kỷ nguyên 30.000 tick),
+    // nút "Đáp lời" của người chơi, và nấc 1 của autoGodTick. Hai đường sau chỉ đáp
+    // một lời cầu đang chờ, mà mỗi bộ lạc cầu tối đa một lần mỗi 1.700 tick, nên cả
+    // ba đường cộng lại không quá 12 + 4 × 17 = 80 lần mỗi kỷ nguyên. Chỉ phước
+    // mưa mới chạy vòng này.
+    //
+    // Hiệu ứng ròng lên SẢN LƯỢNG thì đo không ra. Phép đo dùng 12 cặp ghép (hạt 1–4
+    // × tick 4.000, 8.000, 12.000): ban phước mưa cho đúng bộ lạc mà divineFavour sẽ
+    // chọn, rồi đếm mọi lần hái lương thực trong 2.400 tick sau đó. Trong cửa sổ ấy
+    // CẢ HAI nhánh thay divineFavour bằng một hàm rỗng. Bản đo trước bỏ sót bước này,
+    // nên nhánh "không mưa" vẫn được ban phước ngay giữa cửa sổ, và các số của nó
+    // (+844 lương, dương ở 8/12 cặp, 58,1% trên ô được tưới) đo mưa đến sớm hay muộn
+    // chứ không đo có mưa hay không.
+    //
+    // Trong phép đo lại, nhánh có mưa nhận trung bình 1.818 lương mỗi cặp: 1.087 tưới
+    // lên bản đồ và 731 cộng vào kho. Tổng lương mọi bộ lạc hái được chỉ chênh +396 trên nền
+    // 312.709 (tổng 12 cặp), dương ở 7/12 cặp và dao động từ −3.533 tới +3.207. Chênh
+    // lệch ở một cặp lên tới gần gấp đôi cả lượng mà một lần mưa đem lại, nên dấu của
+    // tổng không đọc được. Phần bộ lạc nhận phước tự hái chênh +1.246 trên nền
+    // 101.363, dương ở 7/12 cặp, dao động từ −3.591 tới +4.110. Riêng bụi quả thì âm
+    // ở 8/12 cặp (tổng −7.544), ngược dấu với bản đo trước, còn ruộng dương ở 8/12
+    // (tổng +7.940). Tín hiệu rõ chỉ có ở hai chỗ. Nhánh chỉ tưới mà không cộng kho
+    // hái trên chính các ô được tưới nhiều hơn ở 11/12 cặp (tổng +5.515, bằng 42%
+    // lương tưới thêm), nhưng tổng toàn bản đồ của nhánh ấy chỉ dương ở 6/12 cặp. Ở
+    // nhánh có mưa, bộ lạc nhận phước đông người hơn lúc hết cửa sổ ở 10/12 cặp (tổng
+    // +107 người), còn ở nhánh chỉ tưới chỉ 6/12, tức phần cộng thẳng vào kho được
+    // tiêu thành người. Vì vậy giá trị của bản sửa là đúng luật lãnh thổ và hết rò
+    // lương sang địch, chứ không phải thêm lương ăn.
+    //
+    // Tái hiện: Chrome headless qua .claude/cdp.js + .claude/drive.js (mulberry32),
+    // chế độ chinh phạt, kỷ nguyên 1, autoGod tắt. MỖI (hạt, tick) và mỗi nhánh của
+    // một cặp là MỘT TRANG MỚI, vì enterGame không đặt lại nextId nên nhiều hạt chạy
+    // chung một trang sẽ ra ván khác với cùng hạt ấy chạy riêng. 79 lượt là mọi bộ
+    // lạc còn sống ở hạt 1–4 × tick 3.000, 6.000, 9.000, 12.000, 15.000, 18.000,
+    // 21.000, tức 25 trạng thái. Ba trạng thái bị thiếu vì kỷ nguyên đã đóng trước
+    // đó (hạt 1 ở tick 20.193, hạt 3 ở tick 15.482). Chạy lại ba trang (hai trạng
+    // thái và một nhánh cặp) ra kết quả trùng từng byte. Phép đo ghép cặp có ba
+    // nhánh (không mưa · mưa · chỉ tưới), và ở cả 12 cặp ba nhánh có cùng dấu vân tay
+    // trạng thái lúc ban phước, mỗi nhánh câm đúng một lần divineFavour, không kỷ
+    // nguyên nào đóng trong cửa sổ. Lần hái được đếm bằng một accessor trên
+    // `cell.amount` (chỉ 07-ai-villager.js gather làm giảm trường này). Nhánh không mưa
+    // chạy lại không có accessor (hạt 1 tick 8.000, hạt 3 tick 12.000) ra cùng dấu vân
+    // tay cuối cửa sổ, tức bộ đếm không đổi quỹ đạo.
+    const C = CONFIG.TERRITORY.CELL;
+    for (const c of resourceCells.values()) {
+      if (c.type !== 'food' || c.amount >= c.max) continue;
+      if (terrOwnerAt(Math.floor(c.x / C), Math.floor(c.y / C)) !== tribe.id) continue;
+      c.amount = Math.min(c.max, c.amount + c.max * 0.45);
+    }
   } else if (kind === 'shield') {
     for (const u of units) if (u.tribeId === tribe.id) u.hp = Math.min(u.maxHp, u.hp + 40 * m);
     for (const b of buildings) if (b.tribeId === tribe.id) b.hp = Math.min(b.maxHp, b.hp + 220 * m);

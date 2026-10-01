@@ -585,6 +585,8 @@
      nên chúng phải nằm ngoài hệ thống tờ — đổi tờ không được làm chúng biến mất.
      Hàng tờ dán cùng chúng vì cùng lý do: thứ dùng để ĐI LẠI trong cột thì không
      bao giờ được cuộn ra khỏi tầm mắt.
+     Dòng "Đường tới Kỳ quan" (#wonderPath) nằm giữa hai khối ấy theo lý do thứ nhất:
+     ở ván chinh phạt nó cũng có nghĩa ở mọi thời điểm.
 
      Nền phải ĐẶC. Bản trước #chronicleRail tự sticky một mình với gradient nhoè ở
      đáy để chữ trôi lấp ló dưới nó; giờ có hàng tờ nằm ngay dưới, gradient sẽ để
@@ -608,6 +610,42 @@
   #chronicleRail .rail-bot { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--bone-3); }
   #chronicleRail .rail-bot .faith-track { flex: 1 1 auto; margin: 0; }
   #chronicleRail #faithLabel { font-family: var(--f-data); color: var(--gold); }
+
+  /* ĐƯỜNG TỚI KỲ QUAN — khối thứ hai của đầu cột (xem renderWonderPath ở
+     14-ui-panels). HAI HÀNG CỐ ĐỊNH, và chiều cao không đổi là yêu cầu chứ không phải
+     kiểu cách: khối này nằm trên hàng tờ, nên mỗi pixel nó co giãn là một lần hàng tờ
+     cùng cả tờ đang mở nhảy theo. Hàng 1 không xuống dòng (chật thì nhãn tự cắt bằng
+     dấu lửng, tên bộ lạc giữ nguyên); hàng 2 là lý do, một mình một hàng. Đo ở cột
+     410/412px (cửa sổ 1024×768 và 1440×900): khối cao đúng 46px ở 10.574/10.574 mẫu
+     của bốn lượt đo đợt 3 (VI/EN × hai cỡ cửa sổ; hạt giống 1 ở 1440×900, hạt giống 2
+     ở 1024×768, mỗi lượt hai kỷ nguyên chinh phạt trần 30.000 tick, một mẫu mỗi 20
+     tick, gồm cả trạng thái giữ chỗ) và ở 64/64 tổ hợp lý do × bộ lạc × ngôn ngữ dựng
+     thử ở đợt 2; scrollWidth = clientWidth ở mọi ca, nhãn không bị cắt ca nào.
+     Cái giá là đầu cột cao 115 → 161px: đo ở tick 10.000 của kỷ nguyên 1 (hạt giống
+     1 ở 1440×900, hạt giống 2 ở 1024×768), tờ "Chúa Tể" vẫn vừa một màn hình ở
+     1440×900 (cả hai ngôn ngữ) và ở 1024×768 tiếng Việt, còn ở 1024×768 tiếng Anh thì
+     từ vừa khít thành 1,03 màn hình.
+     Khối có sẵn hai hàng GIỮ CHỖ trong civilization.html (cùng khung, cùng 46px), nên
+     nó chiếm chỗ ngay từ lúc tải trang và hàng tờ không nhảy khi vào ván chinh phạt:
+     đo bằng vòng rAF thật, đỉnh hàng tờ ở 126px từ lúc tải và ở cả 12 khung hình đầu
+     (1440×900 VI, 1024×768 EN), so với 80px → 126px ở khung 7 của bản đợt 2.
+     `:empty` cho khối 0px chỉ ở Thủ Thành: renderWonderPath ghi chuỗi rỗng ngay lúc
+     enterGame gọi renderDefendPanel. */
+  #wonderPath { padding: 6px 0 7px; border-bottom: 1px solid var(--rule); font-family: var(--f-ui); }
+  #wonderPath:empty { display: none; }
+  #wonderPath .wp-row1 {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+    font-size: 10.5px; line-height: 14px; color: var(--bone-3); white-space: nowrap;
+  }
+  #wonderPath .wp-k { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gold); }
+  #wonderPath .wp-who { flex: 0 0 auto; }
+  #wonderPath .wp-who .swatch { margin: 0 5px 0 6px; }
+  #wonderPath .wp-who b { color: var(--bone); font-weight: 600; }
+  #wonderPath .wp-row2 { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--bone-2); }
+  #wonderPath .wp-why.ready { color: var(--gold-hi); }
+  #wonderPath .wp-why.own { color: var(--gold); }
+  #wonderPath .wp-why.wait { color: var(--bone-3); }
+  #wonderPath .wp-nw { white-space: nowrap; }
 
   /* ===== HÀNG TỜ =====
      Không viền, không nền, không bo góc — cùng ngôn ngữ với cả trang. Tờ đang mở

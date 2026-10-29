@@ -375,6 +375,61 @@ const CONFIG_B = {
   },
 
   // ============================================================
+  // ĐẤU TAY ĐÔI — hai anh hùng địch gặp nhau thì một người thách, và trận chỉ
+  // dừng khi có người chết (Phase 3.46)
+  // ============================================================
+  // Lượt đo 2026-09-04 cho thấy cơ hội đã có sẵn: 30/30 kỷ nguyên có cặp anh hùng
+  // địch cùng sống, trung vị 1,5 lần chạm trán chặt mỗi kỷ nguyên, và 32/55 lần chạm
+  // trán là hai bên đã nhắm nhau từ trước. Cái thiếu là LUẬT: lính và tháp ưu tiên
+  // chém anh hùng địch (xem findNearestEnemyHero), nên hai tướng gặp nhau thì cả
+  // đạo quân xúm vào, và ai thắng là do bên nào đông quân hộ tống hơn.
+  //
+  // Ba quyết định thiết kế, chốt với người dùng ngày 2026-10-30:
+  //   · ĐẤU TỚI CHẾT. Không có ngưỡng xin thua. Mỗi trận khép lại đúng một đời anh
+  //     hùng, nên vòng tiến hoá thứ hai quay nhanh hơn ở đúng chỗ gen `braveness`
+  //     quyết định. Đổi sang "xin thua" thì trận nhẹ đi và gen ít bị trả giá hơn.
+  //   · VÒNG DANH DỰ. Lính, tháp canh và anh hùng thứ ba của mọi bộ lạc đều không
+  //     nhắm hai người đang đấu. Quái vật thì không biết luật, nên một trận tay đôi
+  //     giữa bầy sói vẫn có thể bị cắt ngang. Bỏ vòng này thì kết cục lại do quân
+  //     hộ tống quyết định, tức là quay về đúng tình trạng trước bản này.
+  //   · DANH VỌNG vào fitness, ở cả hai chế độ chọn lọc. Không có khoản này thì dưới
+  //     chế độ 'personal' (sống lâu là thắng) trận tay đôi chỉ có giá, không có lãi.
+  DUEL: {
+    ENABLED: true,
+    // Bán kính thách đấu. Nhỏ hơn SENSE_R 11 của anh hùng: thách ở đúng mép tầm nhìn
+    // thì hai người còn cách nhau gần hết một màn hình, trận đấu thành một cuộc rượt.
+    CHALLENGE_R: 8,
+    // KHÔNG CÓ ĐƯỜNG TỪ CHỐI riêng. Người bị thách phải nhận, trừ khi đang rút lui
+    // (kẻ đang lui thì không bị thách). Lý do là số học: nếu người bị thách cũng phải
+    // qua cùng phép "dám" như người thách, thì hai biên an toàn nhân với nhau phải
+    // ≤ 1, mà biên nhỏ nhất là 0,9 ở gen dũng cảm 1, nên trận gần như không bao giờ
+    // xảy ra. Rút lui đã là cách gen dũng cảm nói "không" (ngưỡng máu hpFloor), nên
+    // từ chối có sẵn mà không cần một công thức thứ hai.
+    //
+    // Trần thời gian chỉ là lưới an toàn. Hai anh hùng 240 máu, 15 công, giáp 3
+    // giết nhau sau khoảng 20 đòn, tức vài trăm tick.
+    MAX_TICKS: 900,
+    // Không áp sát thêm được trong ngần này tick (tường, rừng, kẹt) thì huỷ trận.
+    STUCK_TICKS: 90,
+    // Sau một trận, cả hai (hoặc người sống sót) không bị thách lại trong ngần này
+    // tick. Không có nó thì hai người vừa huỷ trận vì không tới được nhau sẽ thách
+    // lại nhau ngay tick sau, mãi mãi.
+    COOLDOWN: 600,
+    // Danh vọng TỐI ĐA của một trận thắng, cộng thẳng vào fitness. Trận thắng nhận
+    // RENOWN × (sức nặng kẻ thua / sức nặng kẻ thắng)², trần 1, nên chỉ trận ngang
+    // sức mới được trọn (lý do ở endDuel). Ở chế độ 'personal' (lifespan/100), 6 bằng
+    // 600 tick tuổi thọ, một phần ba đời tối đa. Cú kết liễu còn tính một mạng vào
+    // heroKills, nên trận ngang sức thật ra đáng 6,5 ở 'personal' và 8 ở 'tribe'.
+    RENOWN: 6,
+    // Sĩ khí: quân nhà đứng gần người thắng đánh mạnh hơn một lúc. Đây là phần
+    // người xem nhìn thấy được của danh vọng, vì fitness thì không ai nhìn thấy.
+    MORALE_R: 12,
+    MORALE_MULT: 1.15,
+    MORALE_TICKS: 360,
+    HISTORY_MAX: 200       // số trận giữ lại mỗi kỷ nguyên cho bộ đo và giao diện
+  },
+
+  // ============================================================
   // BÁO ĐỘNG PHÒNG THỦ — "nhà tôi đang bị đánh"
   // ============================================================
   // Trước bản này, toàn bộ khả năng phòng thủ của một bộ lạc nằm trong đúng một

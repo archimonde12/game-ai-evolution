@@ -136,6 +136,12 @@ let survivalRecord = 0;                 // kỷ lục sống sót (tick) qua cá
 let wonderWatch = null;                 // { buildingId, tribeId, doneAt } | null
 let wonderWinnerTribe = -1;             // bộ lạc đã hoàn thành đủ thời gian giữ -> thắng kỷ nguyên
 
+// Đấu tay đôi (Phase 3.46). `duels` là các trận đang diễn ra, mỗi anh hùng trong trận
+// trỏ ngược về trận của mình qua `u.duel`. `duelHistory` giữ các trận đã xong của kỷ
+// nguyên hiện tại, cho bộ đo và cho giao diện.
+let duels = [];
+let duelHistory = [];
+
 let fx = [];                            // hiệu ứng ngắn hạn (tia đánh, tia lửa, mũi tên, chữ nổi)
 let ruins = [];                         // vết tích công trình đã bị phá, mờ dần
 let hotspots = [];                      // điểm nóng cho camera đạo diễn

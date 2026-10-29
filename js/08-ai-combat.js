@@ -77,6 +77,9 @@ function effAttack(u) {
   // tự câu chuyện: đây là người lính, đây là cái hào quang cổ vũ anh ta, và đây là
   // cái bụng rỗng lấy bớt đi một phần.
   a *= supplyMult(u);
+  // Sĩ khí sau một trận tay đôi thắng (Phase 3.46). Cùng đường ống có hạn như hào
+  // quang và phước, vì cùng lý do: hết hạn thì tự hết, không có gì phải hoàn nguyên.
+  if (u.moraleUntil >= tick) a *= CONFIG.DUEL.MORALE_MULT;
   // Phước "ban sức mạnh" đi đúng đường ống này, không cộng vào u.attack — cùng lý
   // do với hào quang chỉ huy ở trên: buff có hạn mà cộng thẳng vào chỉ số gốc thì
   // không có đường lùi khi hết hạn.
@@ -96,6 +99,17 @@ function effAttack(u) {
 // riêng sẽ phải chép lại tất cả, và bản chép sẽ lệch dần khỏi bản gốc từ lần sửa
 // thứ hai trở đi.
 function dealDamage(attacker, target, isBuilding, opts) {
+  // VÒNG DANH DỰ, lớp thứ hai. Lớp thứ nhất nằm ở hai hàm tìm địch (06-movement),
+  // nên không ai CHỌN một người đang đấu làm mục tiêu mới. Lớp này chặn những kẻ đã
+  // nhắm sẵn từ trước khi trận bắt đầu, và mảnh văng của máy bắn đá. Bỏ mục tiêu
+  // luôn để người lính đi tìm việc khác, thay vì đứng gõ những đòn bị chặn.
+  if (target.duel && attacker.tribeId >= 0 && attacker !== duelFoe(target)) {
+    // Chỉ đếm đòn cố ý. Voi giẫm (fx 'none') chạy mỗi tick không hồi chiêu, nên đếm
+    // nó vào đây là đếm số tick con voi đứng cạnh chứ không phải số đòn bị chặn.
+    if (!opts || opts.fx !== 'none') target.duel.blocked++;
+    if (attacker.combatTarget === target) attacker.combatTarget = null;
+    return;
+  }
   const o = opts || {};
   const kind = o.fx || 'slash';
   // CÔNG THÀNH (Cổ Thụ Quái) nhân chồng lên hệ số phá nhà chung của quái. Nhân
@@ -131,6 +145,9 @@ function dealDamage(attacker, target, isBuilding, opts) {
   // ở một chỗ thứ ba (lượt lọc xác cuối tick). Chỉ ghi cho thứ CẦN nó — gán cho
   // mọi mục tiêu là thêm một phép ghi vào đường đi nóng nhất của cả mô phỏng.
   if (target.worldBoss && attacker.tribeId >= 0) target.lastHitTribe = attacker.tribeId;
+  // Ai ra đòn kết liễu một người đang đấu. onHeroDeath đọc trường này để biết trận
+  // kết thúc bằng tay đối thủ (có danh vọng) hay bị quái cắt ngang (không có).
+  if (target.duel && target.hp <= 0 && !target.duelKilledBy) target.duelKilledBy = attacker;
   // BÁO ĐỘNG PHÒNG THỦ đóng dấu ở đây và chỉ ở đây. Đặt tại cửa chung của mọi sát
   // thương nghĩa là đòn thường, sát thương lan của máy bắn đá, đòn của quái vật và
   // đòn của tháp canh đều tính như nhau — không có kiểu tấn công nào lọt qua mà
@@ -847,7 +864,8 @@ function tickSoldier(u, tribe) {
   }
 
   let target = u.combatTarget;
-  if (!target || target.hp <= 0) target = null;
+  // `target.duel`: mục tiêu đã bước vào một trận tay đôi (vòng danh dự).
+  if (!target || target.hp <= 0 || target.duel) target = null;
 
   // 0. BÁO ĐỘNG TRỌNG YẾU (Kỳ quan / Kinh đô) HUỶ mục tiêu đang đánh dở.
   //
@@ -1174,8 +1192,10 @@ function tickSoldier(u, tribe) {
 
 function findNearestEnemyUnitOfTribe(x, y, tribeId) {
   let best = null, bestD = Infinity;
+  const honor = duels.length > 0;
   for (const o of units) {
     if (o.tribeId !== tribeId || o.hp <= 0) continue;
+    if (honor && o.duel) continue;   // vòng danh dự, xem findNearestEnemyUnit (06-movement)
     const d = dist(x, y, o.x, o.y);
     if (d < bestD) { bestD = d; best = o; }
   }
@@ -1240,6 +1260,10 @@ function pickPatients(u, tribe, k, seekR) {
     // hai thầy lang đi cùng đạo quân mà không vá nổi cho nhau là đúng cái nghịch
     // lý mà SELF_RATE vừa được thêm vào để xoá, chỉ dịch sang một chỗ khác.
     if (!isMilitary(o.type) && o.type !== 'hero' && o.type !== 'medic') continue;
+    // Thầy lang cũng là quân nhà chen vào trận tay đôi: phản biện tính ra một thầy
+    // lang bù khoảng một phần ba sát thương của đối thủ, hai ba người là trận không
+    // bao giờ kết thúc bằng một cái chết.
+    if (o.duel) continue;
     if (o.hp / o.maxHp >= H.MIN_WOUND) continue;
     const d = dist(u.x, u.y, o.x, o.y);
     if (d > seekR) continue;

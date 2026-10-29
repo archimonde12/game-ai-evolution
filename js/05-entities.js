@@ -26,6 +26,8 @@ function startEra(policies) {
   waveTargetTribe = -1;
   wonderWatch = null;
   wonderWinnerTribe = -1;
+  duels = [];
+  duelHistory = [];
   monsterField = null;
   monsterFieldTick = -99999;
   territoryOwner = null;
@@ -1032,6 +1034,13 @@ function spawnUnit(tribe, type, x, y) {
     u.speed = 1;
     u.heroKills = 0;
     u.heroRazed = 0;
+    // Đấu tay đôi: trận đang dự (null nếu không), số trận đã thắng (cộng danh vọng
+    // vào fitness ở heroFitness), và mốc hết thời gian không bị thách.
+    u.duel = null;
+    u.duelWins = 0;
+    u.duelRenown = 0;
+    u.duelBlockUntil = 0;
+    u.moraleUntil = 0;
     u.retreating = false;
     // Đồng hồ của trạng thái rút lui: `retreatSince` để biết đã lui bao lâu (hết
     // MAX_RETREAT thì ép ra trận), `retreatBlockUntil` là quãng cấm lui ngay sau

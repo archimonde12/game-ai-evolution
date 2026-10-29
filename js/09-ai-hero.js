@@ -58,6 +58,9 @@ function heroLocalBalance(u) {
         // với người). Không cào bằng theo isMilitary: anh hùng đọc cục diện để
         // quyết sống chết, mà một đội hình toàn máy bắn đá thì KHÔNG nguy hiểm
         // với anh ta, và đánh giá nó ngang bộ binh sẽ làm anh ta bỏ chạy vô cớ.
+        // Người đang đấu tay đôi không đánh được ai ngoài đối thủ của mình, nên
+        // không tính vào cán cân, cùng luật vòng danh dự ở findNearestEnemyUnit.
+        if (o.duel && o.tribeId !== u.tribeId) continue;
         const w = combatWeight(o);
         if (o.tribeId === u.tribeId) ally += w; else foe += w;
       }
@@ -274,9 +277,179 @@ function heroRetreat(u, tribe) {
   }
 }
 
+// ============================================================
+// ĐẤU TAY ĐÔI (Phase 3.46) — luật chơi và lý do nằm ở khối chú thích CONFIG.DUEL
+// ============================================================
+function duelFoe(u) {
+  const d = u.duel;
+  return d ? (d.a === u ? d.b : d.a) : null;
+}
+
+// "Tôi có dám thách người này không". Cùng thang đo với heroDareChase (COMBAT_WEIGHT
+// qua heroSelfWeight) và cùng biên an toàn 1,6 − dũng cảm × 0,7, nhưng KHÔNG cộng
+// quân hộ tống: trong vòng danh dự không ai đứng ra giúp, nên đếm họ vào là dám một
+// trận mà khi vào trận thì không có họ. Gen dũng cảm 1 dám thách cả kẻ mạnh hơn mình
+// 10%; gen 0 chỉ thách khi mạnh hơn 60%.
+function duelDare(u, foe) {
+  return heroSelfWeight(u) >= heroSelfWeight(foe) * (1.6 - u.genes.braveness * 0.7);
+}
+
+// Gọi một lần mỗi tick, sau rebuildHeroIndex và trước vòng duyệt đơn vị. Hai việc:
+// huỷ những trận không còn đi tới đâu, rồi mở trận mới. Trận kết thúc bằng một cái
+// chết thì KHÔNG khép ở đây mà ở onHeroDeath, vì đó là cửa duy nhất mọi cái chết của
+// anh hùng đi qua, kể cả chết già, chết đói và nọc độc.
+function tickDuels() {
+  const D = CONFIG.DUEL;
+  if (!D.ENABLED || gameMode === 'defend' || eraState !== 'playing') return;
+  for (const d of duels) {
+    if (d.over) continue;
+    const dd = dist(d.a.x, d.a.y, d.b.x, d.b.y);
+    if (dd <= 1.5) d.lastClose = tick;
+    if (dd < d.bestD - 0.01) { d.bestD = dd; d.bestAt = tick; }
+    if (tick - d.start > D.MAX_TICKS) endDuel(d, 'timeout', null, null);
+    else if (tick - Math.max(d.lastClose, d.bestAt) > D.STUCK_TICKS) endDuel(d, 'stuck', null, null);
+  }
+  if (duels.length) duels = duels.filter(d => !d.over);
+
+  // Mở trận mới. heroIndex có nhiều nhất bốn người nên duyệt mọi cặp chỉ là sáu phép
+  // so mỗi tick.
+  for (let i = 0; i < heroIndex.length; i++) {
+    const a = heroIndex[i];
+    if (!duelReady(a)) continue;
+    for (let j = i + 1; j < heroIndex.length; j++) {
+      const b = heroIndex[j];
+      if (a.duel) break;
+      if (b.tribeId === a.tribeId || !duelReady(b)) continue;
+      if (dist(a.x, a.y, b.x, b.y) > D.CHALLENGE_R) continue;
+      const aDares = duelDare(a, b), bDares = duelDare(b, a);
+      if (!aDares && !bDares) continue;
+      // Cả hai cùng dám thì người dũng cảm hơn lên tiếng trước. Chỉ đổi ai đứng tên
+      // người thách trên dòng sử, không đổi luật của trận.
+      const challenger = (aDares && (!bDares || a.genes.braveness >= b.genes.braveness)) ? a : b;
+      startDuel(challenger, challenger === a ? b : a);
+    }
+  }
+}
+
+// Ngưỡng máu mà dưới nó anh hùng lui về. Một hàm cho hai chỗ đọc (tickHero quyết
+// định lui, duelReady quyết định ai không bị thách), vì hai công thức viết tay sẽ có
+// ngày lệch nhau.
+function heroHpFloor(g) { return 0.6 - g.braveness * 0.45; }
+
+// Đường từ chối duy nhất là "đang muốn lui", xem lý do ở CONFIG.DUEL.CHALLENGE_R.
+// Cờ `retreating` là kết quả của tick TRƯỚC, nên chỉ đọc nó thì kẻ vừa bị chém xuống
+// dưới ngưỡng máu của mình trong tick này vẫn bị thách, đúng lúc yếu nhất. Vì vậy hỏi
+// thẳng ngưỡng máu, và loại cả người đang trên đường về trạm xá (`mending`).
+function duelReady(u) {
+  return u.hp > 0 && !u.duel && !u.retreating && !u.mending
+      && u.hp / u.maxHp > heroHpFloor(u.genes)
+      && tick >= u.duelBlockUntil && tribes[u.tribeId].alive;
+}
+
+function startDuel(ch, foe) {
+  const d = {
+    a: ch, b: foe, start: tick, end: -1, over: false,
+    bestD: dist(ch.x, ch.y, foe.x, foe.y), bestAt: tick, lastClose: -1,
+    // Bản chụp lúc vào trận, cho bộ đo: hai bộ gen dũng cảm và hai sức nặng theo
+    // đúng thang mà duelDare đã dùng để quyết.
+    brave: [ch.genes.braveness, foe.genes.braveness],
+    weight: [heroSelfWeight(ch), heroSelfWeight(foe)],
+    hp: [ch.hp / ch.maxHp, foe.hp / foe.maxHp],
+    age: [tick - ch.born, tick - foe.born],
+    blocked: 0
+  };
+  ch.duel = d; foe.duel = d;
+  ch.retreating = false; foe.retreating = false;
+  ch.combatTarget = foe; foe.combatTarget = ch;
+  duels.push(d);
+  const ta = tribes[ch.tribeId], tb = tribes[foe.tribeId];
+  logEvent(TL('⚔ {a} ({ta}) thách {b} ({tb}) đấu tay đôi — quân hai bên không chen vào', { a: ch.name, ta: ta.name, b: foe.name, tb: tb.name }), ta.color, true);
+  addHotspot((ch.x + foe.x) / 2, (ch.y + foe.y) / 2, 12, TL('Tay đôi: {a} đấu {b}', { a: ch.name, b: foe.name }));
+}
+
+// outcome: 'kill' (một người chết dưới tay người kia) · 'cut' (chết vì thứ khác) ·
+// 'both' (cả hai cùng chết trong một tick) · 'timeout' · 'stuck'.
+function endDuel(d, outcome, winner, loser) {
+  const D = CONFIG.DUEL;
+  d.over = true;
+  d.end = tick;
+  d.outcome = outcome;
+  for (const h of [d.a, d.b]) {
+    h.duel = null;
+    h.duelBlockUntil = tick + D.COOLDOWN;
+    if (h.combatTarget === d.a || h.combatTarget === d.b) h.combatTarget = null;
+  }
+  // DANH VỌNG THEO RỦI RO. Bản đầu cộng một khoản phẳng cho mọi trận thắng, và phản
+  // biện chỉ ra nó thưởng cho đúng lối chơi ngược với ý đồ: người thách thắng 16/19
+  // trận vì duelDare chỉ cho thách khi mình đủ mạnh, nên một dòng dõi chỉ thách kẻ
+  // đã kiệt máu nhận trọn danh vọng mà gần như không rủi ro gì. Nhân với bình phương tỉ
+  // số sức nặng lúc vào trận (kẻ thua / kẻ thắng, trần 1): thắng một trận ngang sức
+  // được trọn RENOWN, thắng kẻ yếu bằng nửa mình chỉ được một phần tư, còn kẻ yếu hạ
+  // được kẻ mạnh thì luôn được trọn. Đổi lại cộng phẳng thì gen dũng cảm có thể bị
+  // kéo XUỐNG dưới chế độ 'personal', vì rủi ro tăng theo gen còn phần thưởng thì không.
+  let renown = 0;
+  if (outcome === 'kill') {
+    const wi = winner === d.a ? 0 : 1;
+    const ratio = clamp(d.weight[1 - wi] / Math.max(1e-6, d.weight[wi]), 0, 1);
+    renown = D.RENOWN * ratio * ratio;
+  }
+  if (duelHistory.length < D.HISTORY_MAX) {
+    duelHistory.push({
+      start: d.start, end: d.end, outcome,
+      tribes: [d.a.tribeId, d.b.tribeId], heroes: [d.a.name, d.b.name],
+      brave: d.brave, weight: d.weight, hp: d.hp, age: d.age, blocked: d.blocked,
+      winner: winner ? winner.tribeId : -1, renown
+    });
+  }
+  if (outcome === 'kill') {
+    winner.duelWins++;
+    winner.duelRenown += renown;
+    const tw = tribes[winner.tribeId], tl = tribes[loser.tribeId];
+    logEvent(TL('🗡 {w} ({tw}) hạ {l} ({tl}) trong trận tay đôi', { w: winner.name, tw: tw.name, l: loser.name, tl: tl.name }), tw.color, true);
+    addHotspot(winner.x, winner.y, 10, TL('{w} thắng tay đôi', { w: winner.name }));
+    // Sĩ khí cho quân nhà đứng xem. Duyệt cả mảng units chứ không qua lưới thùng: mỗi
+    // kỷ nguyên chỉ có vài trận, nên rẻ hơn mọi phép tối ưu sẽ tốn để viết ra.
+    const until = tick + D.MORALE_TICKS;
+    for (const o of units) {
+      if (o.tribeId !== winner.tribeId || o.hp <= 0) continue;
+      if (o !== winner && !isMilitary(o.type)) continue;
+      if (dist(o.x, o.y, winner.x, winner.y) <= D.MORALE_R) o.moraleUntil = until;
+    }
+  } else {
+    const msg = outcome === 'cut' ? TL('Trận tay đôi {a} – {b} bị cắt ngang', { a: d.a.name, b: d.b.name })
+              : outcome === 'both' ? TL('{a} và {b} cùng gục trong trận tay đôi', { a: d.a.name, b: d.b.name })
+              : TL('Trận tay đôi {a} – {b} bất phân thắng bại', { a: d.a.name, b: d.b.name });
+    logEvent(msg, '#b1a58c', outcome === 'both');
+  }
+}
+
+// Một tick của người đang đấu: nhắm đúng một người, không lui, không nhặt đồ, không
+// về cứu nhà. "Tới chết" nghĩa là mọi nhánh khác của tickHero tạm tắt.
+function heroDuelStep(u) {
+  const foe = duelFoe(u);
+  // Đối thủ có thể đã về 0 máu ngay trong tick này (chết già, nọc độc, bị quái chém)
+  // trước lượt của mình. Chém vào xác thì dealDamage ghi mình là người kết liễu, và
+  // một cái chết vì tuổi già thành một trận thắng có danh vọng. Đứng yên: trận sẽ
+  // được khép ở onHeroDeath cuối tick.
+  if (!foe || foe.hp <= 0) return;
+  // Người đang đấu không làm việc công thành. Không xoá dấu này thì bashWall ở đầu
+  // tick sau sẽ đục tường địch trong lúc vòng danh dự giữ tháp canh im lặng.
+  u.wallBump = null;
+  u.retreating = false;
+  u.combatTarget = foe;
+  if (cheb(u.x, u.y, foe.x, foe.y) <= 1) {
+    if (u.cooldown === 0) {
+      dealDamage(u, foe, false);
+      u.cooldown = CONFIG.UNIT.ATTACK_COOLDOWN;
+    }
+  } else if (u.speed > 0) {
+    moveToward(u, foe.x, foe.y);
+  }
+}
+
 function tickHero(u, tribe) {
   if (u.cooldown > 0) u.cooldown--;
-  bashWall(u);   // xem 08-ai-combat: anh hùng đâm phải tường thì cũng phải đục được
+  if (!u.duel) bashWall(u);   // xem 08-ai-combat: anh hùng đâm phải tường thì cũng phải đục được
   u.siegeHold = false;   // xoá dấu đầu mỗi tick — xem chú thích cùng dòng ở tickSoldier
 
   // Chết già. Đặt ở đầu hàm và đi qua hp = 0 như mọi cái chết khác, để vòng dọn
@@ -305,6 +478,10 @@ function tickHero(u, tribe) {
 
   applyHeroAura(u);
 
+  // Đặt SAU chết già và hào quang, TRƯỚC mọi thứ khác: người đang đấu vẫn già đi và
+  // vẫn cổ vũ quân nhà, nhưng không còn quyết định gì ngoài trận đấu.
+  if (u.duel) { heroDuelStep(u); return; }
+
   const g = u.genes;
   const bal = heroLocalBalance(u);
   const ratio = (bal.ally + 1) / (bal.foe + 1);
@@ -316,7 +493,7 @@ function tickHero(u, tribe) {
   // braveness = 1 -> dám đánh cả khi yếu hơn 5 lần, đánh tới lúc còn 15% máu.
   // braveness = 0 -> phải áp đảo 1.7 lần mới đánh, và lui ngay khi xuống 60% máu.
   const needRatio = 1.7 - g.braveness * 1.5;
-  const hpFloor = 0.6 - g.braveness * 0.45;
+  const hpFloor = heroHpFloor(g);
 
   // Trễ (hysteresis) hai chiều: đã lui thì phải khoẻ hơn HẲN ngưỡng mới quay lại.
   // Không có nó, anh hùng đứng đúng ranh giới sẽ tiến-lui liên tục mỗi tick và
@@ -353,7 +530,9 @@ function tickHero(u, tribe) {
   tryPickUpItems(u);
 
   let target = u.combatTarget;
-  if (!target || target.hp <= 0) target = null;
+  // `target.duel`: bỏ mục tiêu đã nhắm từ trước khi nó bước vào một trận tay đôi
+  // (vòng danh dự, xem findNearestEnemyUnit). Người đang đấu đã rẽ nhánh ở trên.
+  if (!target || target.hp <= 0 || target.duel) target = null;
 
   // Báo động trọng yếu huỷ mục tiêu đang đánh dở — y hệt lính, xem khối chú thích
   // dài ở đầu tickSoldier. Với anh hùng thì nó còn cần hơn: anh hùng bám mục tiêu
@@ -576,20 +755,32 @@ function tickHero(u, tribe) {
 
 // Fitness của một CÁ THỂ anh hùng — hai cách tính, và cả trò chơi trí tuệ nằm
 // ở chỗ chúng không cùng chỉ về một hướng.
+// Danh vọng tay đôi cộng như nhau ở cả hai chế độ (xem CONFIG.DUEL.RENOWN).
 function heroFitness(u, lifespan) {
+  const renown = u.duelRenown || 0;
   if (CONFIG.HERO.FITNESS_MODE === 'tribe') {
-    return u.heroKills * 2 + u.heroRazed * 20 + lifespan / 400;
+    return u.heroKills * 2 + u.heroRazed * 20 + lifespan / 400 + renown;
   }
-  return lifespan / 100 + u.heroKills * 0.5;
+  return lifespan / 100 + u.heroKills * 0.5 + renown;
 }
 
 function onHeroDeath(u) {
   const tribe = tribes[u.tribeId];
+  // Khép trận tay đôi TRƯỚC khi tính fitness của người chết: fitness của người thua
+  // không đổi, nhưng nếu cả hai cùng chết trong một tick thì người được duyệt sau phải
+  // thấy trận đã đóng, nếu không anh ta sẽ được ghi là người thắng một trận mà chính
+  // mình cũng không sống sót.
+  if (u.duel && !u.duel.over) {
+    const foe = duelFoe(u);
+    if (foe.hp <= 0) endDuel(u.duel, 'both', null, null);
+    else if (u.duelKilledBy === foe && !u.diedOfAge) endDuel(u.duel, 'kill', foe, u);
+    else endDuel(u.duel, 'cut', null, null);
+  }
   const line = tribe.heroLine;
   const lifespan = tick - u.born;
   const fitness = heroFitness(u, lifespan);
 
-  line.history.push({ gen: u.heroGen, genes: u.genes, fitness, lifespan, kills: u.heroKills, razed: u.heroRazed });
+  line.history.push({ gen: u.heroGen, genes: u.genes, fitness, lifespan, kills: u.heroKills, razed: u.heroRazed, duels: u.duelWins || 0 });
   if (line.history.length > 40) line.history.shift();
   line.braveTrend.push(u.genes.braveness);
   if (line.braveTrend.length > 60) line.braveTrend.shift();

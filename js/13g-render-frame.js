@@ -6,6 +6,39 @@
 // 13*.js trên) + renderMinimap(). PHẢI nạp SAU cả 6 file kia. Tách từ
 // 13-render-world.js (Phase 3.43) — xem 13-render-terrain.js.
 // ============================================================
+// VÒNG DANH DỰ quanh một trận tay đôi (Phase 3.46). Luật "quân hai bên không chen
+// vào" là luật vô hình: không có vòng này thì người xem chỉ thấy hai đạo quân đứng
+// cạnh nhau mà không ai đánh tướng địch, và đọc nó thành một lỗi AI. Nửa vòng mang màu
+// người thách, nửa kia mang màu người bị thách, cùng dáng vòng chọn (dẹt theo phối
+// cảnh, nét đứt chạy) để mắt đọc ra ngay là "một vùng trên mặt đất".
+//
+// Bán kính tối thiểu 3 ô và nét 3px, không nhỏ hơn: bản đầu dùng 1,6 ô và nét 2px,
+// và ảnh chụp ở zoom 16 cho thấy vòng nằm lọt dưới hai con ngựa và hai nhãn tên, tức
+// là có vẽ mà không ai thấy. Không vẽ thêm biểu tượng ⚔ giữa vòng vì cùng lý do: chỗ
+// ấy luôn có hai nhãn tên đè lên.
+function drawDuelRings(cs) {
+  for (const d of duels) {
+    if (d.over) continue;
+    const ax = uRX(d.a), ay = uRY(d.a), bx = uRX(d.b), by = uRY(d.b);
+    const [px, py] = worldToPx((ax + bx) / 2, (ay + by) / 2);
+    const rx = (Math.max(3, dist(ax, ay, bx, by) / 2 + 2)) * cs;
+    if (!inView(px, py, rx)) continue;
+    const cx = px + cs / 2, cy = py + cs;
+    const ang = Math.atan2(by - ay, bx - ax);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -aTick * 0.4;
+    for (let k = 0; k < 2; k++) {
+      ctx.strokeStyle = tribes[(k ? d.b : d.a).tribeId].color;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, rx * 0.42, 0, ang + Math.PI / 2 + k * Math.PI, ang + Math.PI * 1.5 + k * Math.PI);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+  }
+}
+
 function renderWorld() {
   labelQueue.length = 0;   // khung hình trước có thể thoát sớm; đừng để nhãn cũ trôi sang
 
@@ -151,6 +184,8 @@ function renderWorld() {
     }
   }
   flushLabels(toastLay && toastLay.blockers);
+
+  drawDuelRings(cs);
 
   const sel = getSelected();
   if (sel) {

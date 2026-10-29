@@ -42,6 +42,32 @@ Mất **sạch** kinh đô khởi động một **đồng hồ đếm ngược 6
 trước khi hết giờ thì thoát. Đồng hồ *đứng yên* trong lúc đang có thợ dựng móng nhà chính, nên nó chấm
 dứt việc **chạy rông** chứ không phạt kẻ đang gượng dậy.
 
+## Đấu tay đôi — hai anh hùng, một người đứng dậy
+
+Từ Phase 3.46, hai anh hùng địch đứng cách nhau không quá 8 ô thì một người có thể thách người kia. Trận
+đấu **tới chết**, và trong lúc đấu thì lính, tháp canh và anh hùng thứ ba của mọi bộ lạc không nhắm hai
+người ấy. Chỉ quái vật không biết luật này.
+
+Trên bản đồ, trận hiện thành một vòng nét đứt hai màu quanh hai người, kèm một dòng sử và cú lia của
+camera đạo diễn.
+
+Ai được thách là do gen `dũng cảm`. Anh hùng chỉ thách khi sức mình (máu hiện tại nhân sát thương) không
+kém sức đối thủ quá xa, theo cùng biên an toàn `1,6 − dũng cảm × 0,7` mà anh hùng dùng khi đuổi theo một
+mục tiêu xa. Người bị thách không có quyền từ chối, trừ khi đang muốn lui, tức máu đã xuống dưới ngưỡng
+`0,6 − dũng cảm × 0,45` của chính mình.
+
+Người thắng được cộng **danh vọng** vào fitness, và quân nhà đứng gần được tăng sĩ khí 15% trong 360
+tick. Danh vọng tính theo rủi ro: thắng một trận ngang sức được trọn 6 điểm (bằng 600 tick tuổi thọ),
+còn thắng một kẻ yếu bằng nửa mình chỉ được một phần tư.
+
+Bản cộng phẳng đầu tiên bị phản biện bác bỏ vì
+người thách thắng 16/19 trận. Với luật cộng phẳng, một dòng dõi chỉ chuyên thách kẻ đã kiệt máu nhận trọn
+phần thưởng mà gần như không chịu rủi ro nào.
+
+Đo trên 4 hạt giống × 2 kỷ nguyên, mỗi lượt có cặp bật/tắt: 19 trận, cả 19 trận kết thúc bằng một cái
+chết, người thách thắng 17/19, trận dài 19–188 tick. Tắt bằng `CONFIG.DUEL.ENABLED = false` thì game
+chạy trùng bản 3.45 ở cả 8 kỷ nguyên.
+
 ## Thể lực — chạy thì hao, đi thì không
 
 Trước đây tốc độ là hằng số của loài, và hệ quả không phải "kỵ xạ mạnh" mà là: **một đơn vị nhanh hơn thì

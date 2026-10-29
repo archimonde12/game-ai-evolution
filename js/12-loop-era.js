@@ -41,6 +41,7 @@ function simulationTick() {
   rebuildTribeBuildings();
   rebuildUnitBuckets();
   rebuildHeroIndex();
+  tickDuels();
 
   if (CONFIG.MONSTER.ENABLED) for (const l of lairs) tickLair(l);
 

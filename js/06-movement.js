@@ -845,6 +845,9 @@ function findNearestEnemyUnit(x, y, tribeId, range, soldiersOnly, skip) {
   const x0 = Math.floor((x - range) / B), x1 = Math.floor((x + range) / B);
   const y0 = Math.floor((y - range) / B), y1 = Math.floor((y + range) / B);
   let best = null, bestD = Infinity;
+  // Tính một lần trước vòng quét: không có trận tay đôi nào thì đường nóng nhất của
+  // cả mô phỏng không phải đọc thêm một trường cho từng ứng viên.
+  const honor = tribeId >= 0 && duels.length > 0;
   for (let ix = x0; ix <= x1; ix++) {
     for (let iy = y0; iy <= y1; iy++) {
       const arr = unitBuckets.get(ix + ',' + iy);
@@ -862,6 +865,11 @@ function findNearestEnemyUnit(x, y, tribeId, range, soldiersOnly, skip) {
         // hái quả bên cạnh người vừa một mình phá sập trại lính của họ.
         if (soldiersOnly && o.type === 'villager') continue;
         if (skip && skip.indexOf(o) >= 0) continue;
+        // VÒNG DANH DỰ (Phase 3.46). Anh hùng đang đấu tay đôi vô hình với mọi đôi
+        // mắt của các bộ lạc, chỉ quái vật (tribeId -1) còn thấy. Lọc ở đây vì đây
+        // là con mắt chung của lính, tháp canh và anh hùng, cùng lý do đã viết cho
+        // Rết Cát vùi ở trên. Hai người trong trận không tìm nhau qua hàm này.
+        if (honor && o.duel) continue;
         const d = dist(x, y, o.x, o.y);
         if (d <= range && d < bestD) { bestD = d; best = o; }
       }
@@ -892,9 +900,11 @@ function rebuildHeroIndex() {
 // châu, Phase 3.38). Ở đây nó đứng thứ năm vì hàm này không có `soldiersOnly`.
 function findNearestEnemyHero(x, y, tribeId, range, skip) {
   let best = null, bestD = range;
+  const honor = tribeId >= 0 && duels.length > 0;
   for (const o of heroIndex) {
     if (o.tribeId === tribeId || o.hp <= 0) continue;
     if (skip && skip.indexOf(o) >= 0) continue;
+    if (honor && o.duel) continue;   // vòng danh dự, xem findNearestEnemyUnit
     const d = dist(x, y, o.x, o.y);
     if (d <= bestD) { bestD = d; best = o; }
   }
